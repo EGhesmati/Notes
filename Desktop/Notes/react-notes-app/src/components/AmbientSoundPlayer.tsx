@@ -75,19 +75,17 @@ export function AmbientSoundPlayer() {
         variant="ghost"
         size="icon"
         onClick={() => setOpen(true)}
-        className={`relative h-8 w-8 rounded-full transition-all ${
+        className={`relative h-8 w-8 rounded-lg transition-colors ${
           isPlaying
-            ? "bg-sky-500/15 text-sky-600 dark:text-sky-400 ring-1 ring-sky-500/30"
+            ? "bg-primary/15 text-primary"
             : "text-muted-foreground hover:text-foreground"
         }`}
         title="Ambient Sound (Rain, White Noise, Focus Drone)"
       >
         {isPlaying ? (
-          <span className="flex items-center justify-center">
-            <Volume2 className="h-[17px] w-[17px] animate-pulse" />
-          </span>
+          <Volume2 className="h-4 w-4" />
         ) : (
-          <Headphones className="h-[17px] w-[17px]" />
+          <Headphones className="h-4 w-4" />
         )}
       </Button>
 
@@ -100,18 +98,18 @@ export function AmbientSoundPlayer() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.18 }}
+                transition={{ duration: 0.16 }}
                 onClick={() => setOpen(false)}
-                className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+                className="fixed inset-0 bg-black/40"
               />
 
               {/* Modal Container */}
               <motion.div
-                initial={{ opacity: 0, y: 30, scale: 0.97 }}
+                initial={{ opacity: 0, y: 16, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 20, scale: 0.97 }}
-                transition={{ duration: 0.22, ease: "easeOut" }}
-                className="relative z-10 w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-border bg-card p-5 shadow-2xl backdrop-blur-xl sm:w-[22rem] max-h-[90vh] overflow-y-auto"
+                exit={{ opacity: 0, y: 12, scale: 0.98 }}
+                transition={{ duration: 0.18, ease: "easeOut" }}
+                className="relative z-10 w-full max-w-md rounded-t-2xl sm:rounded-xl border border-border bg-card p-5 shadow-lg sm:w-[22rem] max-h-[90vh] overflow-y-auto"
               >
                 {/* Header */}
                 <div className="flex items-center justify-between pb-3.5 border-b border-border/50">

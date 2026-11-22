@@ -175,9 +175,10 @@ const NotesGrid = memo(function NotesGrid({
 
   if (notes.length === 0) {
     return (
-      <p className="py-16 text-center text-sm italic text-muted-foreground">
-        No matching notes.
-      </p>
+      <div className="rounded-xl border border-dashed border-border bg-card/50 px-6 py-12 text-center">
+        <p className="text-sm font-medium text-foreground">No matching notes</p>
+        <p className="mt-1 text-xs text-muted-foreground">Try clearing your search or tag filter.</p>
+      </div>
     );
   }
 
@@ -221,14 +222,14 @@ const NotesGrid = memo(function NotesGrid({
                 }
                 clearDrag();
               }}
-              className="flex min-w-[17rem] max-w-[17rem] flex-1 flex-col rounded-2xl border border-border/60 bg-muted/40 p-3 transition-colors hover:border-primary/30"
+              className="flex min-w-[17rem] max-w-[17rem] flex-1 flex-col rounded-xl border border-border bg-muted/40 p-3 transition-colors hover:border-foreground/15"
             >
-              <div className={`mb-3 flex items-center justify-between rounded-lg px-2.5 py-2 ${col.header}`}>
+              <div className="mb-2.5 flex items-center justify-between border-b border-border/60 px-1 pb-2">
                 <div className="flex items-center gap-2">
                   <span className={`h-2 w-2 rounded-full ${col.dot}`} />
-                  <span className="text-xs font-semibold">{col.label}</span>
+                  <span className="text-xs font-semibold text-foreground">{col.label}</span>
                 </div>
-                <span className="rounded-full bg-background/70 px-2 py-0.5 text-[10px] font-medium">
+                <span className="tabular-nums rounded-md bg-background px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
                   {colNotes.length}
                 </span>
               </div>
@@ -362,25 +363,24 @@ const NoteCard = memo(function NoteCard({
       onDrop={(e) => onDropItem(e, item.id)}
       onDragEnd={onDragEndItem}
       onDragLeave={() => {}}
-      className={`group relative flex flex-col overflow-hidden rounded-xl border bg-card/80 shadow-[0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-xl transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/20 hover:shadow-lg hover:shadow-black/5 ${
+      className={`group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs transition-colors duration-150 hover:border-foreground/20 ${
         isDragging ? "opacity-40 scale-[0.98]" : ""
       } ${isOver ? "ring-2 ring-primary/40" : ""} ${dragEnabled ? "cursor-grab active:cursor-grabbing" : ""} ${
-        item.completed ? "bg-card/40 border-border/40" : ""
+        item.completed ? "bg-muted/40 opacity-80" : ""
       }`}
     >
       {item.pinned && (
-        <span className="absolute right-3 top-2.5 z-10 text-foreground/30 transition-colors group-hover:text-primary">
+        <span className="absolute right-3 top-2.5 z-10 text-muted-foreground transition-colors group-hover:text-primary">
           <Pin className="h-3.5 w-3.5 rotate-45 fill-current" />
         </span>
       )}
       <CardContent className="flex flex-1 flex-col p-0">
         {editing ? (
           <div className="flex flex-col gap-3 p-4">
-            <div className={`flex items-center gap-2 border-b border-border/60 pb-2`}>
-              <span className={`text-[10px] font-bold uppercase tracking-widest text-muted-foreground`}>
+            <div className="flex items-center justify-between border-b border-border/60 pb-2">
+              <span className="text-xs font-medium text-muted-foreground">
                 Editing note
               </span>
-              <span className="ml-auto inline-flex h-1 w-1 animate-pulse rounded-full bg-primary" />
             </div>
             <Input
               value={editText}
@@ -478,9 +478,8 @@ const NoteCard = memo(function NoteCard({
           </div>
         ) : (
           <>
-            {/* Colored accent rule */}
-            <div className={`relative flex items-center justify-between px-4 pt-3 pb-2`}>
-              <span className={`absolute bottom-0 left-4 right-4 h-px ${c.tint}`} />
+            {/* Card header meta */}
+            <div className="relative flex items-center justify-between border-b border-border/50 px-4 pt-3 pb-2">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -498,28 +497,30 @@ const NoteCard = memo(function NoteCard({
                     e.stopPropagation();
                     onToggleComplete(item.id);
                   }}
-                  className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border transition-all ${
+                  className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border transition-colors ${
                     item.completed
-                      ? "border-emerald-500 bg-emerald-500 text-white shadow-xs"
-                      : "border-border/80 bg-background/50 text-transparent hover:border-emerald-500/80 hover:bg-emerald-500/10"
+                      ? "border-emerald-500 bg-emerald-500 text-white"
+                      : "border-border bg-background text-transparent hover:border-emerald-500/80 hover:bg-emerald-500/10"
                   }`}
                   title={item.completed ? "Uncheck note" : "Check off note"}
                 >
                   <Check className={`h-2.5 w-2.5 stroke-[3] ${item.completed ? "opacity-100" : "opacity-0"}`} />
                 </button>
 
-                <span className="select-none font-mono text-[10px] font-semibold uppercase text-foreground/35">
+                <span className={`h-2 w-2 rounded-full ${c.dot}`} aria-hidden="true" />
+
+                <span className="tabular-nums select-none text-[11px] font-medium text-muted-foreground/70">
                   #{item.id}
                 </span>
 
                 {badge && (
-                  <span className={`inline-block rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-widest ${badge.className}`}>
+                  <span className={`inline-block rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${badge.className}`}>
                     {badge.label}
                   </span>
                 )}
               </div>
               {due?.badge && (
-                <span className={`inline-block rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-widest ${due.badge.color}`}>
+                <span className={`inline-block rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${due.badge.color}`}>
                   {due.badge.label}
                 </span>
               )}

@@ -8,7 +8,6 @@ import {
   Sun,
   Moon,
   Loader2,
-  Heart,
   LogOut,
   Shield,
   X,
@@ -222,25 +221,30 @@ function AppShell({ signOut }: { signOut: () => void }) {
 
   return (
     <div className="flex min-h-svh flex-col bg-background">
-      <nav className="sticky top-0 z-50 border-b border-border/50 bg-background/70 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:px-6">
-          <div className="min-w-0 flex items-center gap-2">
-            <AppIcon className="h-5 w-5" />
-            <span className="truncate text-sm font-semibold tracking-tight text-foreground">
-              Hello, {user?.name ?? "there"}
+      <header className="sticky top-0 z-50 border-b border-border bg-card">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+          <div className="min-w-0 flex items-center gap-2.5">
+            <AppIcon className="h-5 w-5 shrink-0" />
+            <span className="text-sm font-semibold tracking-tight text-foreground">
+              Notes
             </span>
+            {user?.name && (
+              <span className="hidden truncate rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground sm:inline-block">
+                {user.name}
+              </span>
+            )}
           </div>
-          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             <Button
               variant="ghost"
               size="icon"
               onClick={() => setShowTrash(true)}
-              className={`relative h-8 w-8 rounded-full text-muted-foreground hover:text-foreground ${trash.length > 0 ? "text-muted-foreground" : ""}`}
+              className="relative h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground"
               title="Trash"
             >
-              <Trash2 className="h-[16px] w-[16px]" />
+              <Trash2 className="h-4 w-4" />
               {trash.length > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold leading-none text-white">
+                <span className="tabular-nums absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-semibold leading-none text-white">
                   {trash.length}
                 </span>
               )}
@@ -248,157 +252,207 @@ function AppShell({ signOut }: { signOut: () => void }) {
             <AmbientSoundPlayer />
             <PomodoroTimer />
             <PomodoroStats />
+            <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
             {user?.isAdmin && (
-              <Button variant="ghost" size="icon" onClick={() => setShowUsers(true)} className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground" title="Users">
-                <Shield className="h-[16px] w-[16px]" />
+              <Button variant="ghost" size="icon" onClick={() => setShowUsers(true)} className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground" title="Users">
+                <Shield className="h-4 w-4" />
               </Button>
             )}
             <Button
               variant="ghost"
               size="icon"
               onClick={() => setShowAccount(true)}
-              className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground"
+              className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground"
               title="Account"
             >
-              <UserRound className="h-[16px] w-[16px]" />
+              <UserRound className="h-4 w-4" />
             </Button>
             <Button
               variant="ghost"
               size="icon"
               onClick={() => setShowSignOut(true)}
-              className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground"
+              className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground"
               title="Sign out"
             >
-              <LogOut className="h-[16px] w-[16px]" />
+              <LogOut className="h-4 w-4" />
             </Button>
             <Button
               variant="ghost"
               size="icon"
               onClick={toggle}
-              className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground"
+              className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground"
+              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
             >
               {theme === "dark" ? (
-                <Sun className="h-[18px] w-[18px]" />
+                <Sun className="h-4 w-4" />
               ) : (
-                <Moon className="h-[18px] w-[18px]" />
+                <Moon className="h-4 w-4" />
               )}
             </Button>
           </div>
         </div>
-      </nav>
+      </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-6 sm:px-6 sm:py-8">
-        <div className="mb-8 text-center">
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-            <AppIcon className="mr-2 inline-block h-8 w-8 align-middle" />
-            Notes
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">write it down, keep it safe</p>
-        </div>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6 sm:py-6">
+        {/* Streamlined Note Composer */}
+        <section aria-label="New note" className="mb-5 rounded-xl border border-border bg-card p-3 shadow-xs sm:p-3.5">
+          <div className="flex items-center gap-2">
+            <Input
+              placeholder="Write a note... (use #tag to categorize)"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && addNote()}
+              className="h-9 flex-1 border-transparent bg-transparent px-1.5 text-sm shadow-none focus-visible:border-border focus-visible:bg-background/60 focus-visible:ring-0"
+            />
+            <Button onClick={addNote} disabled={!text.trim()} className="h-9 px-3.5">
+              <Plus className="h-4 w-4" />
+              Add note
+            </Button>
+          </div>
 
-        <div className="mb-2 flex gap-2 sm:gap-3">
-          <Input
-            placeholder="Write a note... (use #tag to categorize)"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && addNote()}
-            className="h-12 border-border bg-card/80 backdrop-blur-xl placeholder:text-muted-foreground/60 focus-visible:ring-ring"
-          />
-          <Button onClick={addNote} size="lg" className="h-12 px-5 shadow-lg shadow-foreground/10 transition-all hover:shadow-xl hover:shadow-foreground/15 active:scale-95">
-            <Plus className="h-5 w-5" />
-            Add
-          </Button>
-        </div>
-        <div className="mb-1 ml-1 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <span className="text-[11px] font-medium text-muted-foreground">Priority</span>
-          {(["low", "medium", "high"] as Priority[]).map((p) => {
-            const sel = priority === p;
-            const b = PRIORITY_BADGE[p];
-            return (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setPriority((prev) => (prev === p ? undefined : p))}
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-all ${
-                  sel ? `${b.className} ring-2 ring-offset-1 ring-offset-background` : "bg-muted text-muted-foreground hover:bg-muted/80"
-                }`}
-              >
-                {b.label}
-              </button>
-            );
-          })}
-          <span className="text-[10px] text-muted-foreground/60">|</span>
-          <span className="text-[11px] font-medium text-muted-foreground">Due</span>
-          <input
-            type="date"
-            value={dueDate}
-            onChange={(e) => { setDueDate(e.target.value); if (!e.target.value) setDueTime(""); }}
-            className="h-7 w-32 rounded-md border border-border bg-card/80 px-2 text-[11px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          />
-          {dueDate && <TimeChips value={dueTime} onChange={setDueTime} />}
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border/60 pt-2.5">
+            <div className="flex items-center gap-1">
+              <span className="mr-0.5 text-[11px] font-medium text-muted-foreground">Priority</span>
+              {(["low", "medium", "high"] as Priority[]).map((p) => {
+                const sel = priority === p;
+                const b = PRIORITY_BADGE[p];
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPriority((prev) => (prev === p ? undefined : p))}
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                      sel
+                        ? `${b.className} ring-1 ring-current/30`
+                        : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
+                  >
+                    {b.label}
+                  </button>
+                );
+              })}
+            </div>
 
-          <span className="text-[10px] text-muted-foreground/60">|</span>
-          <span className="text-[11px] font-medium text-muted-foreground">Tags</span>
-          <div className="flex flex-wrap items-center gap-1">
-            {noteTags.map((t) => (
-              <span
-                key={t}
-                className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary"
-              >
-                #{t}
-                <button
-                  type="button"
-                  onClick={() => setNoteTags((prev) => prev.filter((x) => x !== t))}
-                  className="text-primary/60 hover:text-destructive"
+            <span className="hidden h-3.5 w-px bg-border sm:inline-block" aria-hidden="true" />
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-medium text-muted-foreground">Due</span>
+              <input
+                type="date"
+                value={dueDate}
+                onChange={(e) => { setDueDate(e.target.value); if (!e.target.value) setDueTime(""); }}
+                className="h-7 w-32 rounded-md border border-border bg-background px-2 text-[11px] text-foreground focus:border-ring focus:outline-none"
+              />
+              {dueDate && <TimeChips value={dueTime} onChange={setDueTime} />}
+            </div>
+
+            <span className="hidden h-3.5 w-px bg-border sm:inline-block" aria-hidden="true" />
+
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="mr-0.5 text-[11px] font-medium text-muted-foreground">Tags</span>
+              {noteTags.map((t) => (
+                <span
+                  key={t}
+                  className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
                 >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
-            ))}
-            <input
-              type="text"
-              placeholder="+tag"
-              value={tagInput}
-              onChange={(e) => setTagInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  const clean = tagInput.trim().replace(/^#/, "");
-                  if (clean && !noteTags.includes(clean)) {
-                    setNoteTags((prev) => [...prev, clean]);
+                  #{t}
+                  <button
+                    type="button"
+                    onClick={() => setNoteTags((prev) => prev.filter((x) => x !== t))}
+                    className="text-primary/70 hover:text-destructive"
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </span>
+              ))}
+              <input
+                type="text"
+                placeholder="+tag"
+                value={tagInput}
+                onChange={(e) => setTagInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    const clean = tagInput.trim().replace(/^#/, "");
+                    if (clean && !noteTags.includes(clean)) {
+                      setNoteTags((prev) => [...prev, clean]);
+                    }
+                    setTagInput("");
                   }
-                  setTagInput("");
-                }
-              }}
-              className="h-6 w-16 rounded border border-border bg-card/80 px-1.5 text-[11px] text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                }}
+                className="h-6 w-16 rounded-md border border-border bg-background px-1.5 text-[11px] text-foreground focus:border-ring focus:outline-none"
+              />
+            </div>
+
+            {text.length > 0 && (
+              <span className="tabular-nums ml-auto text-[11px] text-muted-foreground">
+                {text.length} char{text.length !== 1 && "s"}
+              </span>
+            )}
+          </div>
+        </section>
+
+        {/* Workspace Filter & View Bar */}
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative flex-1 sm:max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Search notes or #tags..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-9 border-border bg-card pl-9 text-sm"
             />
           </div>
-        </div>
-        <p className="mb-4 ml-1 mt-1 text-xs text-muted-foreground">
-          {text.length} character{text.length !== 1 && "s"}
-        </p>
 
-        <div className="relative mb-3">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/50" />
-          <Input
-            placeholder="Search notes or #tags..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="h-11 border-border bg-card/80 pl-10 backdrop-blur-xl focus-visible:ring-ring"
-          />
+          <div className="flex items-center justify-between gap-3 sm:justify-end">
+            <div className="tabular-nums flex items-center gap-2 text-xs text-muted-foreground">
+              <span>
+                {notes.length} note{notes.length !== 1 && "s"}
+              </span>
+              {debouncedSearch && (
+                <Badge variant="outline" className="tabular-nums text-[11px]">
+                  {filtered.length} match{filtered.length !== 1 && "es"}
+                </Badge>
+              )}
+            </div>
+
+            <div className="flex items-center gap-0.5 rounded-lg border border-border bg-muted/60 p-0.5">
+              {(
+                [
+                  { key: "grid", label: "Grid", Icon: LayoutGrid },
+                  { key: "list", label: "List", Icon: List },
+                  { key: "kanban", label: "Board", Icon: Columns3 },
+                ] as const
+              ).map(({ key, label, Icon }) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setView(key)}
+                  title={`${label} view`}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                    view === key
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         {/* Tag filter pills */}
         {allTags.length > 0 && (
-          <div className="mb-4 flex flex-wrap items-center gap-1.5 overflow-x-auto pb-1">
-            <span className="text-[11px] font-medium text-muted-foreground mr-1">Tags:</span>
+          <div className="mb-5 flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setSelectedTag(null)}
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-all ${
+              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 selectedTag === null
-                  ? "bg-foreground text-background"
-                  : "bg-muted text-muted-foreground hover:bg-muted/80"
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
               }`}
             >
               All
@@ -408,63 +462,29 @@ function AppShell({ signOut }: { signOut: () => void }) {
                 key={tag}
                 type="button"
                 onClick={() => setSelectedTag((prev) => (prev === tag ? null : tag))}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-all ${
+                className={`tabular-nums inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                   selectedTag === tag
-                    ? "bg-primary text-primary-foreground shadow-xs"
-                    : "bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
                 }`}
               >
                 <span>#{tag}</span>
-                <span className="opacity-60 text-[10px]">({count})</span>
+                <span className="opacity-65 text-[11px]">{count}</span>
               </button>
             ))}
           </div>
         )}
 
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Badge variant="secondary" className="text-xs">
-              {notes.length} note{notes.length !== 1 && "s"}
-            </Badge>
-            {debouncedSearch && (
-              <Badge variant="outline" className="text-xs">
-                {filtered.length} match{filtered.length !== 1 && "es"}
-              </Badge>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1 rounded-full border border-border/60 bg-card/80 p-1 backdrop-blur-xl">
-            {(
-              [
-                { key: "grid", label: "Grid", Icon: LayoutGrid },
-                { key: "list", label: "List", Icon: List },
-                { key: "kanban", label: "Board", Icon: Columns3 },
-              ] as const
-            ).map(({ key, label, Icon }) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setView(key)}
-                title={`${label} view`}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
-                  view === key
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
         {notes.length === 0 && !debouncedSearch ? (
-          <p className="py-16 text-center text-sm italic text-muted-foreground">
-            No notes yet. Add your first one!
-          </p>
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 px-6 py-16 text-center">
+            <Inbox className="mb-3 h-7 w-7 text-muted-foreground/60" />
+            <p className="text-sm font-medium text-foreground">No notes yet</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Type above and press Enter to capture your first note, or add #tags to organize.
+            </p>
+          </div>
         ) : (
-          <Suspense fallback={<div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>}>
+          <Suspense fallback={<div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>}>
             <NotesGrid
               notes={filtered}
               onDelete={deleteNote}
@@ -510,15 +530,6 @@ function AppShell({ signOut }: { signOut: () => void }) {
         />
       )}
 
-      <footer className="border-t border-border/50 bg-background/70 backdrop-blur-xl">
-        <div className="mx-auto max-w-5xl px-6 py-4 text-center">
-          <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
-            made with{" "}
-            <Heart className="h-3.5 w-3.5 fill-rose-500 text-rose-500" />{" "}
-            by ErfanGhesmati
-          </p>
-        </div>
-      </footer>
     </div>
   );
 }
@@ -585,9 +596,9 @@ function AccountModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-50 bg-black/40" onClick={onClose}>
       <div
-        className="mx-auto mt-16 w-[min(100%-2rem,30rem)] max-h-[85vh] overflow-y-auto rounded-2xl border border-border bg-card shadow-2xl"
+        className="mx-auto mt-16 w-[min(100%-2rem,30rem)] max-h-[85vh] overflow-y-auto rounded-xl border border-border bg-card shadow-lg"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
@@ -692,9 +703,9 @@ function TrashModal({
   onClose: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-50 bg-black/40" onClick={onClose}>
       <div
-        className="mx-auto mt-20 w-[min(100%-2rem,36rem)] rounded-2xl border border-border bg-card shadow-2xl"
+        className="mx-auto mt-20 w-[min(100%-2rem,36rem)] rounded-xl border border-border bg-card shadow-lg"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
@@ -749,8 +760,8 @@ function ConfirmModal({
   onClose: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm">
-      <div className="mx-auto mt-20 w-[min(100%-2rem,28rem)] rounded-2xl border border-border bg-card shadow-2xl">
+    <div className="fixed inset-0 z-50 bg-black/40">
+      <div className="mx-auto mt-20 w-[min(100%-2rem,28rem)] rounded-xl border border-border bg-card shadow-lg">
         <div className="border-b border-border px-5 py-4">
           <h2 className="text-lg font-semibold">{title}</h2>
         </div>
@@ -799,8 +810,8 @@ function UsersModal({ onClose }: { onClose: () => void }) {
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm">
-      <div className="mx-auto mt-6 w-[min(100%-1rem,56rem)] rounded-2xl border border-border bg-card shadow-2xl sm:mt-10">
+    <div className="fixed inset-0 z-50 bg-black/40">
+      <div className="mx-auto mt-6 w-[min(100%-1rem,56rem)] rounded-xl border border-border bg-card shadow-lg sm:mt-10">
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <div className="flex items-center gap-3">
             <AppIcon className="h-8 w-8" />
