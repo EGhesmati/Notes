@@ -7,9 +7,9 @@ import { AppIcon } from "@/components/AppIcon";
 export function AppLoadingScreen() {
   return (
     <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-background">
-      <div className="flex flex-col items-center gap-4">
-        <AppIcon className="h-12 w-12 animate-bounce" />
-        <p className="text-sm font-medium text-muted-foreground animate-pulse">
+      <div className="flex flex-col items-center gap-3">
+        <AppIcon className="h-10 w-10" />
+        <p className="text-sm font-medium text-muted-foreground">
           Loading your notes...
         </p>
       </div>

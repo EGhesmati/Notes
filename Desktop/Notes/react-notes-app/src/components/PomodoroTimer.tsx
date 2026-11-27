@@ -1098,7 +1098,7 @@ export function PomodoroTimer() {
         variant="ghost"
         size="icon"
         onClick={() => setOpen((v) => !v)}
-        className={`h-8 w-8 rounded-full transition-colors ${
+        className={`h-8 w-8 rounded-lg transition-colors ${
           open
             ? "bg-foreground/10 text-foreground"
             : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground"

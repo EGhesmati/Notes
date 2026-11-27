@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { BarChart3, CalendarDays, CheckCircle2, Flame, Sparkles, TrendingUp, Trophy, X, Clock, Target, Check, Pencil } from "lucide-react";
+import { BarChart3, CalendarDays, CheckCircle2, Flame, TrendingUp, Trophy, X, Clock, Target, Check, Pencil } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { usePomodoroStats, todaysFocus, getDailyGoal, setDailyGoal, getWeeklyGoal, setWeeklyGoal, getMonthlyGoal, setMonthlyGoal, getYearlyGoal, setYearlyGoal } from "@/hooks/use-pomodoro-stats";
 import type { PomoStat } from "@/hooks/use-pomodoro-stats";
@@ -318,28 +318,23 @@ export default function PomodoroStats() {
         variant="ghost"
         size="icon"
         onClick={() => setOpen((v) => !v)}
-        className={`h-8 w-8 rounded-full transition-all ${
+        className={`h-8 w-8 rounded-lg transition-colors ${
           open
-            ? "bg-primary/10 text-primary shadow-sm"
+            ? "bg-primary/10 text-primary"
             : "text-muted-foreground hover:text-foreground hover:bg-muted/70"
         }`}
         title="Pomodoro stats"
       >
-        <BarChart3 className="h-[18px] w-[18px]" />
+        <BarChart3 className="h-4 w-4" />
       </Button>
 
       {open && (
-        <div className="fixed inset-x-2 top-14 z-50 mx-auto w-auto max-w-md origin-top overflow-hidden rounded-3xl border border-border/70 bg-card/95 shadow-2xl shadow-black/15 backdrop-blur-xl sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-[26rem] sm:origin-top-right">
+        <div className="fixed inset-x-2 top-14 z-50 mx-auto w-auto max-w-md origin-top overflow-hidden rounded-xl border border-border bg-card shadow-lg sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-[26rem] sm:origin-top-right">
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-border/50 px-4 py-3">
+          <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <div className="flex items-center gap-2">
-              <div className="rounded-xl bg-violet-500/10 p-2 text-violet-600 dark:text-violet-400">
-                <Sparkles className="h-3.5 w-3.5" />
-              </div>
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Focus insights</p>
-                <p className="text-sm font-semibold text-foreground">Your momentum</p>
-              </div>
+              <BarChart3 className="h-4 w-4 text-muted-foreground" />
+              <p className="text-sm font-semibold text-foreground">Focus stats</p>
             </div>
             <Button
               variant="ghost"
@@ -379,15 +374,15 @@ export default function PomodoroStats() {
               <div className="p-4 space-y-4">
                 {/* Streak Banner */}
                 {streak > 0 && (
-                  <div className="flex items-center gap-3 rounded-xl bg-gradient-to-r from-orange-500/10 to-red-500/10 border border-orange-500/20 p-3">
-                    <Flame className="h-6 w-6 text-orange-500 shrink-0" />
+                  <div className="flex items-center gap-3 rounded-lg bg-amber-500/10 border border-amber-500/20 p-3">
+                    <Flame className="h-5 w-5 text-amber-500 shrink-0" />
                     <div className="flex-1">
-                      <p className="text-xs font-semibold text-orange-600 dark:text-orange-400">
-                        {streak} Day{streak > 1 ? "s" : ""} Streak!
+                      <p className="tabular-nums text-xs font-semibold text-amber-600 dark:text-amber-400">
+                        {streak} Day{streak > 1 ? "s" : ""} Streak
                       </p>
-                      <p className="text-[10px] text-muted-foreground">Keep it going — consistency is key</p>
+                      <p className="text-[11px] text-muted-foreground">Keep it going — consistency is key</p>
                     </div>
-                    <Trophy className="h-5 w-5 text-yellow-500 shrink-0" />
+                    <Trophy className="h-4 w-4 text-amber-500 shrink-0" />
                   </div>
                 )}
 
@@ -477,8 +472,8 @@ export default function PomodoroStats() {
                     </div>
                     <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-muted/80">
                       <div
-                        className={`h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500 transition-all duration-700 ${
-                          today.minutes >= goal ? "from-emerald-500 to-teal-500" : ""
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          today.minutes >= goal ? "bg-emerald-500" : "bg-primary"
                         }`}
                         style={{ width: `${goal > 0 ? Math.min(100, (today.minutes / goal) * 100) : 0}%` }}
                       />
@@ -564,9 +559,9 @@ export default function PomodoroStats() {
                           <span className="text-[10px] font-medium text-muted-foreground">{day.minutes}m</span>
                           <div className="w-full flex-1 flex items-end">
                             <div
-                              className={`w-full rounded-t-md transition-all duration-500 ${
+                              className={`w-full rounded-t-md transition-all duration-300 ${
                                 isToday
-                                  ? "bg-gradient-to-t from-primary to-primary/60"
+                                  ? "bg-primary"
                                   : "bg-muted/60 hover:bg-muted/80"
                               }`}
                               style={{ height: `${Math.max(height, 4)}%` }}
@@ -606,14 +601,14 @@ export default function PomodoroStats() {
                 </div>
 
                 {streak > 0 && (
-                  <div className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500/10 to-red-500/10 border border-orange-500/20 p-3">
-                    <Flame className="h-5 w-5 text-orange-500" />
+                  <div className="flex items-center gap-2 rounded-lg bg-amber-500/10 border border-amber-500/20 p-3">
+                    <Flame className="h-4 w-4 text-amber-500" />
                     <div>
-                      <p className="text-xs font-semibold text-orange-600 dark:text-orange-400">
+                      <p className="tabular-nums text-xs font-semibold text-amber-600 dark:text-amber-400">
                         Current Streak: {streak} day{streak > 1 ? "s" : ""}
                       </p>
-                      <p className="text-[10px] text-muted-foreground">
-                        {streak >= 7 ? "🔥 You're on fire! Keep it up!" : streak >= 3 ? "Great job! Almost at a week!" : "Start your streak today!"}
+                      <p className="text-[11px] text-muted-foreground">
+                        {streak >= 7 ? "Seven-day streak and counting." : streak >= 3 ? "Almost at a full week." : "Keep the streak going today."}
                       </p>
                     </div>
                   </div>
