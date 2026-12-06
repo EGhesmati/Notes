@@ -108,8 +108,6 @@ export function useUserNotes() {
   const [loading, setLoading] = useState(!isOffline);
   const [syncError, setSyncError] = useState<string | null>(null);
 
-  const clearSyncError = useCallback(() => setSyncError(null), []);
-
   // Reload local state when user changes (e.g. logout -> different login or offline)
   useEffect(() => {
     if (userId !== lastUserId) {
@@ -421,6 +419,6 @@ export function useUserNotes() {
     toggleComplete,
     loading,
     syncError,
-    clearSyncError,
+    retrySync: fetchAndApply,
   } as const;
 }

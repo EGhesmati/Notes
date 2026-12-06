@@ -99,7 +99,7 @@ function AppShell({
     reorder: reorderNotesApi,
     toggleComplete,
     syncError,
-    clearSyncError,
+    retrySync,
   } = useUserNotes();
 
   const { stats: pomoStats } = usePomodoroStats(userId);
@@ -281,15 +281,25 @@ function AppShell({
           <div className="flex min-w-0 items-center gap-2.5">
             <AppIcon className="h-6 w-6 shrink-0" />
             <span className="text-sm font-semibold tracking-tight text-foreground">Flux</span>
-            {isOffline && (
+            {isOffline ? (
               <span
                 className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
                 title="Notes and focus sessions are stored locally on this device"
               >
                 <WifiOff className="h-3 w-3 shrink-0" />
-                <span className="hidden xs:inline sm:inline">Local only</span>
+                <span className="hidden sm:inline">Local only</span>
               </span>
-            )}
+            ) : syncError ? (
+              <button
+                type="button"
+                onClick={retrySync}
+                className="inline-flex items-center gap-1.5 rounded-md bg-muted/80 px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                title={`${syncError} Click to retry sync.`}
+              >
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+                <span className="hidden sm:inline">Local</span>
+              </button>
+            ) : null}
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
@@ -418,23 +428,6 @@ function AppShell({
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6 sm:py-6">
-        {syncError && (
-          <div
-            role="status"
-            className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200"
-          >
-            <span>{syncError}</span>
-            <button
-              type="button"
-              onClick={clearSyncError}
-              aria-label="Dismiss sync notice"
-              className="rounded p-1 hover:bg-amber-500/15"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
-
         {/* Streamlined Multi-Line Note Composer with Progressive Metadata */}
         <section
           aria-label="New note"
