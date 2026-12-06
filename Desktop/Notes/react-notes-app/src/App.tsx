@@ -35,6 +35,7 @@ import { changePassword, changeUsername } from "@/lib/api";
 import { PomodoroTimer } from "@/components/PomodoroTimer";
 import PomodoroStats from "@/components/PomodoroStats";
 import { AmbientSoundPlayer } from "@/components/AmbientSoundPlayer";
+import { UpcomingReminders } from "@/components/UpcomingReminders";
 import { TimeChips } from "@/components/TimeChips";
 import { useAuth } from "@/lib/auth-context";
 import { LoginPage } from "@/pages/LoginPage";
@@ -107,7 +108,7 @@ function AppShell({
   const [search, setSearch] = useState("");
 
   // Mutual exclusion across header overlays
-  const [activePanel, setActivePanel] = useState<"timer" | "stats" | "sound" | null>(null);
+  const [activePanel, setActivePanel] = useState<"timer" | "stats" | "sound" | "reminders" | null>(null);
   const [focusedNoteId, setFocusedNoteId] = useState<number | null>(null);
 
   const [showUsers, setShowUsers] = useState(false);
@@ -318,6 +319,13 @@ function AppShell({
               open={activePanel === "stats"}
               onOpenChange={(v) => setActivePanel(v ? "stats" : null)}
               notes={notes}
+            />
+            <UpcomingReminders
+              open={activePanel === "reminders"}
+              onOpenChange={(v) => setActivePanel(v ? "reminders" : null)}
+              notes={notes}
+              onFocusNote={handleFocusNote}
+              onToggleComplete={toggleComplete}
             />
             <Button
               variant="ghost"
