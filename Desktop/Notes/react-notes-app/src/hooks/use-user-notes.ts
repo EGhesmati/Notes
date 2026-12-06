@@ -212,7 +212,7 @@ export function useUserNotes() {
           createdAt: n.created_at,
           color: n.color,
           priority: (n.priority as NoteItem["priority"]) || undefined,
-          dueDate: n.due_date || undefined,
+          dueDate: n.due_date || n.dueDate || note.dueDate || undefined,
           pinned: !!n.pinned,
           completed: !!n.completed,
           completedAt: n.completed_at || undefined,

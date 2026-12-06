@@ -29,6 +29,7 @@ export function UpcomingReminders({
 
   const {
     reminders,
+    laterReminders,
     urgentCount,
     settings,
     updateSettings,
@@ -41,6 +42,7 @@ export function UpcomingReminders({
   const soonList = reminders.filter((r) => r.stage === "overdue" || r.stage === "hours");
   const upcomingList = reminders.filter((r) => r.stage === "days");
   const totalCount = reminders.length;
+  const hasAnyScheduled = totalCount > 0 || laterReminders.length > 0;
 
   const renderRow = (r: DueReminder) => {
     const badgeClass =
@@ -48,7 +50,9 @@ export function UpcomingReminders({
         ? "bg-rose-100 text-rose-700 dark:bg-rose-900/45 dark:text-rose-200"
         : r.stage === "hours"
           ? "bg-amber-100 text-amber-800 dark:bg-amber-900/45 dark:text-amber-200"
-          : "bg-primary/15 text-primary";
+          : r.stage === "days"
+            ? "bg-primary/15 text-primary"
+            : "bg-muted text-muted-foreground";
 
     return (
       <div
@@ -119,7 +123,7 @@ export function UpcomingReminders({
             title="Upcoming reminders"
           >
             <Bell className="h-4 w-4" />
-            {totalCount > 0 && (
+            {totalCount > 0 ? (
               <span
                 className={`tabular-nums absolute right-0.5 top-0.5 sm:-right-0.5 sm:-top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none ${
                   urgentCount > 0
@@ -129,7 +133,12 @@ export function UpcomingReminders({
               >
                 {totalCount > 9 ? "9+" : totalCount}
               </span>
-            )}
+            ) : laterReminders.length > 0 ? (
+              <span
+                aria-hidden="true"
+                className="absolute right-1.5 top-1.5 sm:right-1 sm:top-1 h-1.5 w-1.5 rounded-full bg-primary/70"
+              />
+            ) : null}
           </Button>
         }
       >
@@ -277,7 +286,7 @@ export function UpcomingReminders({
               </div>
             )}
 
-            {totalCount === 0 ? (
+            {!hasAnyScheduled ? (
               <div className="flex flex-col items-center justify-center py-8 text-center">
                 <Calendar className="mb-2 h-7 w-7 text-muted-foreground/60" />
                 <p className="text-xs font-medium text-foreground">No upcoming deadlines</p>
@@ -304,6 +313,18 @@ export function UpcomingReminders({
                       <span>Next {settings.daysBefore} days</span>
                     </div>
                     <div className="space-y-2">{upcomingList.map(renderRow)}</div>
+                  </div>
+                )}
+
+                {laterReminders.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span className="font-medium">Scheduled later</span>
+                      <span className="text-[11px]">
+                        Alerts {settings.daysBefore}d &amp; {settings.hoursBefore}h before
+                      </span>
+                    </div>
+                    <div className="space-y-2">{laterReminders.map(renderRow)}</div>
                   </div>
                 )}
               </div>

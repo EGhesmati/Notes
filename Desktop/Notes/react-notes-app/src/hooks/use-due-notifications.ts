@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import type { NoteItem } from "@/types";
 
-export type ReminderStage = "days" | "hours" | "overdue";
+export type ReminderStage = "days" | "hours" | "overdue" | "later";
 
 export interface ReminderSettings {
   daysBefore: number; // e.g. 1, 2, 3, 7
@@ -79,7 +79,6 @@ function loadNotified(userId: number): Record<string, number> {
 
 function saveNotified(userId: number, map: Record<string, number>) {
   try {
-    // Keep only entries from the last 14 days so localStorage stays lean.
     const cutoff = Date.now() - 14 * 24 * 60 * 60 * 1000;
     const pruned: Record<string, number> = {};
     for (const [k, ts] of Object.entries(map)) {
@@ -106,7 +105,15 @@ export function extractNoteTitle(text: string): string {
   );
 }
 
-function formatRelative(diffMs: number): string {
+function calendarDayDiff(dueMs: number, nowMs: number): number {
+  const nowDate = new Date(nowMs);
+  const dueDate = new Date(dueMs);
+  const todayStart = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime();
+  const dueStart = new Date(dueDate.getFullYear(), dueDate.getMonth(), dueDate.getDate()).getTime();
+  return Math.round((dueStart - todayStart) / 86_400_000);
+}
+
+function formatRelative(diffMs: number, dueMs: number, nowMs: number): string {
   const absMin = Math.max(1, Math.round(Math.abs(diffMs) / 60000));
   const absHours = Math.floor(absMin / 60);
   const remMin = absMin % 60;
@@ -122,7 +129,8 @@ function formatRelative(diffMs: number): string {
   if (absHours < 24) {
     return remMin > 0 && absHours < 6 ? `In ${absHours}h ${remMin}m` : `In ${absHours}h`;
   }
-  return absDays === 1 ? "In 1 day" : `In ${absDays} days`;
+  const dayDiff = Math.max(1, calendarDayDiff(dueMs, nowMs));
+  return dayDiff === 1 ? "Tomorrow" : `In ${dayDiff} days`;
 }
 
 function formatDateTime(dueMs: number): string {
@@ -143,7 +151,6 @@ export function useDueNotifications(userId: number, notes: readonly NoteItem[]) 
 
   const notifiedRef = useRef<Record<string, number>>(loadNotified(userId));
 
-  // Reload settings & notified cache if user switches
   useEffect(() => {
     setSettings(loadSettings(userId));
     notifiedRef.current = loadNotified(userId);
@@ -183,43 +190,53 @@ export function useDueNotifications(userId: number, notes: readonly NoteItem[]) 
     return () => clearInterval(id);
   }, []);
 
-  const reminders = useMemo<DueReminder[]>(() => {
-    const daysMs = settings.daysBefore * 24 * 60 * 60 * 1000;
+  const { reminders, laterReminders } = useMemo(() => {
+    const currentNow = Math.max(now, Date.now());
     const hoursMs = settings.hoursBefore * 60 * 60 * 1000;
-    const list: DueReminder[] = [];
+    const active: DueReminder[] = [];
+    const later: DueReminder[] = [];
 
     for (const note of notes) {
       if (note.completed || !note.dueDate) continue;
       const dueMs = new Date(note.dueDate).getTime();
       if (!Number.isFinite(dueMs)) continue;
 
-      const diffMs = dueMs - now;
-      if (diffMs > daysMs) continue;
+      const diffMs = dueMs - currentNow;
+      const dayDiff = calendarDayDiff(dueMs, currentNow);
+      const title = extractNoteTitle(note.text);
 
       let stage: ReminderStage;
       if (diffMs < 0) {
         stage = "overdue";
       } else if (diffMs <= hoursMs) {
         stage = "hours";
-      } else {
+      } else if (dayDiff <= settings.daysBefore) {
         stage = "days";
+      } else {
+        stage = "later";
       }
 
-      const title = extractNoteTitle(note.text);
-      list.push({
+      const entry: DueReminder = {
         note,
         title,
         dueMs,
         diffMs,
         stage,
-        relativeLabel: formatRelative(diffMs),
+        relativeLabel: formatRelative(diffMs, dueMs, currentNow),
         dateTimeLabel: formatDateTime(dueMs),
         dedupKey: `${note.id}:${note.dueDate}:${stage}`,
-      });
+      };
+
+      if (stage === "later") {
+        later.push(entry);
+      } else {
+        active.push(entry);
+      }
     }
 
-    // Soonest / most urgent first
-    return list.sort((a, b) => a.dueMs - b.dueMs);
+    active.sort((a, b) => a.dueMs - b.dueMs);
+    later.sort((a, b) => a.dueMs - b.dueMs);
+    return { reminders: active, laterReminders: later };
   }, [notes, now, settings.daysBefore, settings.hoursBefore]);
 
   // Fire deduplicated browser notifications and subtle in-app toast alerts for newly-entered reminder windows
@@ -230,7 +247,6 @@ export function useDueNotifications(userId: number, notes: readonly NoteItem[]) 
     const newlyTriggered: DueReminder[] = [];
 
     for (const r of reminders) {
-      // Only proactively notify for upcoming "days" and "hours" windows (and freshly overdue within 15 min)
       const isFreshOverdue = r.stage === "overdue" && Math.abs(r.diffMs) <= 15 * 60 * 1000;
       const shouldNotify = r.stage === "hours" || r.stage === "days" || isFreshOverdue;
       if (!shouldNotify) continue;
@@ -244,7 +260,6 @@ export function useDueNotifications(userId: number, notes: readonly NoteItem[]) 
     if (newlyTriggered.length === 0) return;
     saveNotified(userId, already);
 
-    // Send OS notifications when permitted & enabled (cap to 3 per check to avoid flooding)
     if (
       settings.browserNotify &&
       typeof window !== "undefined" &&
@@ -273,7 +288,6 @@ export function useDueNotifications(userId: number, notes: readonly NoteItem[]) 
       }
     }
 
-    // Show a single quiet in-app toast for the most urgent newly-triggered upcoming reminder (hours or days)
     const topAlert = newlyTriggered[0];
     if (topAlert) {
       const alertId = topAlert.dedupKey;
@@ -297,7 +311,6 @@ export function useDueNotifications(userId: number, notes: readonly NoteItem[]) 
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Auto-dismiss in-app toasts after 8 seconds
   useEffect(() => {
     if (toasts.length === 0) return;
     const id = setTimeout(() => {
@@ -313,6 +326,7 @@ export function useDueNotifications(userId: number, notes: readonly NoteItem[]) 
 
   return {
     reminders,
+    laterReminders,
     urgentCount,
     settings,
     updateSettings,

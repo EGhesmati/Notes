@@ -48,8 +48,14 @@ const MAX_COLLAPSED_TAGS = 6;
 
 function toISO(date: string | undefined, time: string | undefined): string | undefined {
   if (!date) return undefined;
-  const t = time || "23:59";
-  return new Date(`${date}T${t}:00`).toISOString();
+  const raw = (time || "23:59").trim();
+  const [rawH = "23", rawM = "59"] = raw.split(":");
+  const hNum = Math.min(23, Math.max(0, Number.parseInt(rawH, 10) || 0));
+  const mNum = Math.min(59, Math.max(0, Number.parseInt(rawM, 10) || 0));
+  const hh = String(hNum).padStart(2, "0");
+  const mm = String(mNum).padStart(2, "0");
+  const parsed = new Date(`${date}T${hh}:${mm}:00`);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
 }
 
 export default function App() {
