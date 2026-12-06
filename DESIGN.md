@@ -1,6 +1,6 @@
 ---
-name: Flux — Studio Margin Ledger (Nord Fjord & Frost)
-description: Borderless ruled Studio Margin Ledger beside a permanent right-edge Focus Margin holding the PixiJS koi water vessel, styled in crisp Nord Fjord & Frost light mode and Polar Night dark mode.
+name: Flux — Category Standard (Nord Fjord & Frost)
+description: Clean top-bar notes and focus workspace with a centered card composer, 3-column rounded card grid, and header Focus popover housing the PixiJS koi water vessel, styled in Nord Fjord & Frost light mode and Polar Night dark mode.
 colors:
   fjord-paper: "#f2f5f8"
   fjord-margin: "#e3ebf1"
@@ -38,59 +38,59 @@ typography:
     lineHeight: 1.4
     letterSpacing: "0.08em"
 rounded:
-  sm: "4px"
-  md: "6px"
-  lg: "8px"
-  xl: "10px"
+  sm: "8px"
+  md: "10px"
+  lg: "12px"
+  xl: "14px"
   pill: "9999px"
 spacing:
-  ledger-row: "16px"
-  margin-rail: "340px"
+  card-gap: "16px"
+  header-height: "56px"
 components:
   button-primary:
     backgroundColor: "{colors.polar-ink}"
     textColor: "{colors.fjord-paper}"
-    rounded: "{rounded.md}"
+    rounded: "8px"
     height: "36px"
     padding: "0 14px"
-  ledger-row:
-    backgroundColor: "transparent"
+  note-card:
+    backgroundColor: "{colors.fjord-card}"
+    border: "1px solid rgba(26, 36, 48, 0.12)"
+    rounded: "12px"
+  top-bar:
+    backgroundColor: "{colors.fjord-card}"
     borderBottom: "1px solid rgba(26, 36, 48, 0.12)"
-    padding: "16px 0"
-  focus-margin:
-    backgroundColor: "{colors.fjord-margin}"
-    borderLeft: "1px solid rgba(26, 36, 48, 0.12)"
-    width: "340px"
+    height: "56px"
 ---
 
-# Design System: Flux — Studio Margin Ledger (Nord Fjord & Frost)
+# Design System: Flux — Category Standard (Nord Fjord & Frost)
 
 ## Overview
 
-**Creative North Star: "Studio Margin Ledger in Nord Fjord & Frost"**
+**Creative North Star: "Category Standard in Nord Fjord & Frost"**
 
-Flux pairs a borderless, hairline-ruled note ledger on cool ice-paper (`#f2f5f8`) with a permanently docked right-edge **Focus Margin** (`#e3ebf1`) holding the living PixiJS water vessel and upright side-profile koi (`#d98a6c`, `#e6b87a`). By keeping the architectural workspace cool and quiet (glacial blue `#2f6f8f` in light mode, Nord frost `#88c0d0` in Polar Night dark mode), the warm terracotta and amber koi become the unmistakable focal centerpiece of the studio.
+Flux pairs a familiar, calm top-bar layout—elevated rounded card composer, segmented `Grid · List · Board` switcher, and 3-column rounded cards—with the crisp **Nord Fjord & Frost** light palette (`#f2f5f8` ice-paper, `#f8fafc` cards, `#1a2430` Polar Night ink, `#2f6f8f` glacial accent) and **Polar Night** dark palette (`#1d232d` slate, `#242b36` elevated cards, `#eceff4` snow ink, `#88c0d0` frost). The PixiJS water vessel with peaceful upright side-profile koi opens cleanly from the top-bar **Focus** popover (and shows the live countdown in the header while running).
 
 **Key Characteristics:**
-- **Asymmetric Two-Field Desk:** `1fr` borderless ruled ledger sheet (`max-w-4xl`) anchored by a `2px` masthead rule on the left, paired with a sticky `340px–360px` tinted **Focus Margin** on the right (collapsing to a compact top Focus Strip on mobile `<1024px`).
-- **Editorial Ledger Rows (Default View):** Zero white rounded SaaS cards—notes flow across `1px` hairline dividers with fixed-margin priority ink (`HIGH` / `MEDIUM` / `LOW`), comfortable `65ch` Markdown prose, and right-aligned tabular deadlines and logged focus time. `Cards` and `Board` views remain available via underlined editorial tabs.
-- **Tactile Koi Focus Ritual:** The PixiJS water vessel with peaceful, always-upright side-profile koi lives permanently in the Focus Margin, paired directly with linked notes, upcoming deadlines, ambient sound, and today's focus progress.
+- **Single-Column Top-Bar Shell:** Sticky `h-14` header (`bg-card/95 border-b border-border`) holding `Flux`, `Focus` popover, `Sound`, `Stats`, `Reminders`, `Trash`, and `Account` menu over a centered `max-w-6xl` workspace.
+- **3-Column Rounded Card Grid (Default `Grid` View):** Crisp `rounded-xl` cards (`bg-card border border-border shadow-xs`) with inline Markdown prose, `#tags`, priority badges, due countdowns, logged focus duration, and quiet hover actions—plus `List` and `Board` views.
+- **Tactile Koi Focus Popover:** Clicking `Focus` in the top bar (or the timer button on any note card) opens the `@base-ui/react` Focus popover with the live PixiJS koi vessel, linked-note strip, `Start`/`Pause` pill, cycle progress, and settings.
 - **Accessible `@base-ui/react` Overlays:** `Dialog`, `Popover`, and `Menu` primitives with `Escape` and click-outside dismissal, mutual exclusion, and WCAG AA contrast across both themes.
 
 ## Colors
 
 ### Light Mode (Fjord Frost)
-- **Canvas & Surfaces:** `#f2f5f8` (`--background`), `#e3ebf1` (`--muted` Focus Margin), `#f8fafc` (`--card`), `#fbfdff` (`--popover`), `#e8eff4` (`--secondary`)
+- **Canvas & Surfaces:** `#f2f5f8` (`--background`), `#e3ebf1` (`--muted`), `#f8fafc` (`--card`), `#fbfdff` (`--popover`), `#e8eff4` (`--secondary`)
 - **Ink:** `#1a2430` (`--foreground`), `#506070` (`--muted-foreground`)
 - **Primary Accent:** `#2f6f8f` (`--primary`) with `#f8fbfd` (`--primary-foreground`)
 - **Semantic Priority & State Ink:** High/Overdue `#b53e37`, Medium `#825915`, Low/Today `#2f6f8f`, Destructive `#b53e37`
 - **Rules & Inputs:** `rgba(26, 36, 48, 0.12)` (`--border`), `rgba(26, 36, 48, 0.22)` (`--input`), `rgba(47, 111, 143, 0.36)` (`--ring`)
 
 ### Dark Mode (Polar Night)
-- **Canvas & Surfaces:** `#1d232d` (`--background`), `#161b23` (`--muted` Focus Margin), `#242b36` (`--card`), `#2a3240` (`--popover`), `#28303d` (`--secondary`)
+- **Canvas & Surfaces:** `#1d232d` (`--background`), `#161b23` (`--muted`), `#242b36` (`--card`), `#2a3240` (`--popover`), `#28303d` (`--secondary`)
 - **Ink:** `#eceff4` (`--foreground`), `#a7b4c6` (`--muted-foreground`)
 - **Primary Accent:** `#88c0d0` (`--primary`, `--ring`) with `#171d26` (`--primary-foreground`)
-- **Semantic Priority & State Ink:** High/Overdue `#e07b72`, Medium `#ebcb8b`, Low/Today `#88c0d0`, Destructive `#d4656e`
+- **Semantic Priority & State Ink:** High/Overdue `#e07b72`, Medium `#ebcb8b`, Low/Today `#88c0d0`, Destructive `#e88682`
 - **Rules & Inputs:** `rgba(216, 222, 233, 0.13)` (`--border`), `rgba(216, 222, 233, 0.22)` (`--input`)
 
 ### Focus Vessel & Koi Palette
@@ -100,10 +100,10 @@ Flux pairs a borderless, hairline-ruled note ledger on cool ice-paper (`#f2f5f8`
 ## Typography
 
 - **Primary Font Stack:** `'Geist Variable', ui-sans-serif, system-ui, sans-serif` via `@fontsource-variable/geist`.
-- **Hierarchy:** `1.25rem` (`text-xl`) masthead wordmark, `0.90625rem` (`14.5px`) ledger prose (`max-w-[65ch]`, `leading-relaxed`), `0.625rem–0.6875rem` tracked uppercase margin labels (`tracking-[0.1em]`), and `tabular-nums` on every countdown, date, and focus duration.
+- **Hierarchy:** `1rem` (`text-base`) top-bar wordmark, `0.875rem` (`14px`) card Markdown prose (`leading-relaxed`), `0.625rem–0.75rem` priority/meta labels, and `tabular-nums` on every countdown, date, and focus duration.
 
 ## Do's and Don'ts
 
-- **Do** preserve the asymmetric two-field split (`1fr` ruled ledger + sticky tinted Focus Margin) and the `2px` masthead / `1px` ledger rule grammar.
+- **Do** keep the single-column `max-w-6xl` canvas airy with crisp `rounded-xl` Nord Fjord cards (`bg-card border border-border shadow-xs`), a clean `h-14` top bar, and the PixiJS koi Focus popover accessible in one click.
 - **Do** keep the cool Nord Fjord & Frost shell calm so the warm terracotta/amber koi and urgent due-date ink carry the visual warmth.
-- **Don't** wrap default ledger notes back into uniform white rounded boxes or hide the focus vessel behind a header popup.
+- **Don't** add heavy multi-ring shadows, colored halos, or low-contrast tinted pills (`text-primary` on `bg-primary/15` in light mode should use `#235670` for WCAG AA contrast).

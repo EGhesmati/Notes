@@ -3,7 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AutoTextarea } from "@/components/ui/textarea";
 import { Trash2, Pencil, Check, X, Calendar, Pin, Timer, GripVertical, Plus } from "lucide-react";
-import { PRIORITY_BADGE } from "@/types";
+import { PRIORITY_BADGE, PRIORITY_SWATCH, tagSwatchClass } from "@/types";
 import type { NotesState, Priority } from "@/types";
 import { formatDuration } from "@/hooks/use-pomodoro-stats";
 import { TimeChips } from "@/components/TimeChips";
@@ -259,7 +259,7 @@ const NotesGrid = memo(function NotesGrid({
                 }
                 clearDrag();
               }}
-              className="flex min-w-[16.5rem] max-w-[17.5rem] flex-1 flex-col rounded-md border border-border bg-secondary/50 p-3 transition-colors hover:border-foreground/20"
+              className="flex min-w-[16.5rem] max-w-[17.5rem] flex-1 flex-col rounded-xl border border-border bg-secondary/50 p-3 transition-colors hover:border-foreground/20"
             >
               <div className="mb-3 flex items-center justify-between border-b border-border pb-2">
                 <span className={`text-[11px] font-semibold uppercase tracking-[0.1em] ${col.inkClass}`}>
@@ -286,7 +286,7 @@ const NotesGrid = memo(function NotesGrid({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {notes.map((item) => renderEntry(item, "grid"))}
     </div>
   );
@@ -525,8 +525,9 @@ const NoteEntry = memo(function NoteEntry({
     </div>
   );
 
-  // ─── Signature Studio Margin Ledger Row ──────────────────────────────────────
+  // ─── Signature Matte Catalog Studio Index Row ────────────────────────────────
   if (variant === "ledger") {
+    const rowTags = item.tags ?? [];
     return (
       <article
         draggable={dragEnabled}
@@ -536,8 +537,8 @@ const NoteEntry = memo(function NoteEntry({
         onDragEnd={onDragEndItem}
         className={`group relative transition-colors duration-150 ${
           isFocusedNote
-            ? "bg-primary/[0.06] px-3 -mx-3 rounded-md"
-            : "hover:bg-secondary/45 px-2 -mx-2 rounded-md"
+            ? "bg-primary/[0.07] px-3 -mx-3 rounded-[4px]"
+            : "hover:bg-secondary/50 px-2 -mx-2 rounded-[4px]"
         } ${isDragging ? "opacity-40" : ""} ${isOver ? "ring-2 ring-primary/40" : ""} ${
           item.completed ? "opacity-70" : ""
         }`}
@@ -545,13 +546,13 @@ const NoteEntry = memo(function NoteEntry({
         {editing ? (
           <div className="px-1">{editorBlock}</div>
         ) : (
-          <div className="grid grid-cols-1 gap-2 py-4 sm:grid-cols-[88px_1fr_144px] sm:items-start sm:gap-5">
-            {/* Left Margin Column: Check + Priority Ink + Pin */}
-            <div className="flex items-center gap-1.5 sm:pt-0.5">
+          <div className="grid grid-cols-1 gap-2.5 py-4 sm:grid-cols-[78px_1fr_114px_84px] sm:items-center sm:gap-4">
+            {/* Col 1: Check + Saville Vertical Color-Block Index Strip */}
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 aria-label="Drag to reorder note"
-                className="hidden h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground/50 transition-opacity hover:text-foreground active:cursor-grabbing sm:flex md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                className="hidden h-6 w-3.5 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground transition-opacity hover:text-foreground active:cursor-grabbing sm:flex md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
                 title="Drag to reorder"
                 onPointerDown={() => onDragEnabledChange(true)}
               >
@@ -580,22 +581,28 @@ const NoteEntry = memo(function NoteEntry({
                 </span>
               </button>
 
-              <span
-                className={`text-[10px] font-semibold uppercase tracking-[0.1em] ${
-                  badge ? badge.inkClass : "text-muted-foreground"
-                }`}
-              >
-                {badge ? badge.label : "Note"}
-              </span>
+              <div className="flex items-center gap-[3px]" aria-hidden="true">
+                <span
+                  title={badge ? `${badge.label} priority` : "Standard entry"}
+                  className={`h-[18px] w-[8px] rounded-[1px] ${PRIORITY_SWATCH[item.priority ?? "none"]}`}
+                />
+                {rowTags.slice(0, 2).map((tag) => (
+                  <span
+                    key={tag}
+                    title={`#${tag}`}
+                    className={`h-[18px] w-[8px] rounded-[1px] ${tagSwatchClass(tag)}`}
+                  />
+                ))}
+              </div>
 
               {item.pinned && (
-                <span className="ml-auto text-primary sm:ml-0" title="Pinned" aria-label="Pinned">
+                <span className="ml-auto text-primary sm:ml-0.5" title="Pinned" aria-label="Pinned">
                   <Pin className="h-3 w-3 rotate-45 fill-current" />
                 </span>
               )}
             </div>
 
-            {/* Center Prose Column */}
+            {/* Col 2: Prose + Self-Documenting Catalog Meta */}
             <div className="min-w-0 max-w-[65ch]">
               <div
                 className={`text-[14.5px] leading-relaxed ${
@@ -607,9 +614,14 @@ const NoteEntry = memo(function NoteEntry({
                 {renderMarkdown(item.text)}
               </div>
 
-              {item.tags && item.tags.length > 0 && (
-                <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                  {item.tags.map((tag) => (
+              {(badge || rowTags.length > 0) && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium">
+                  {badge && (
+                    <span className={`text-[10px] font-semibold uppercase tracking-[0.1em] ${badge.inkClass}`}>
+                      {badge.label}
+                    </span>
+                  )}
+                  {rowTags.map((tag) => (
                     <button
                       key={tag}
                       type="button"
@@ -617,42 +629,54 @@ const NoteEntry = memo(function NoteEntry({
                         e.stopPropagation();
                         onSelectTag?.(tag);
                       }}
-                      className="text-[11.5px] font-medium text-muted-foreground transition-colors hover:text-primary"
+                      className="inline-flex items-center gap-1 text-muted-foreground transition-colors hover:text-primary"
                       title={`Filter by #${tag}`}
                     >
-                      #{tag}
+                      <span
+                        className={`inline-block h-1.5 w-1.5 rounded-[1px] ${tagSwatchClass(tag)}`}
+                        aria-hidden="true"
+                      />
+                      <span>#{tag}</span>
                     </button>
                   ))}
                 </div>
               )}
             </div>
 
-            {/* Right Tabular Metadata & Quiet Actions Column */}
-            <div className="flex items-center justify-between gap-2 sm:flex-col sm:items-end sm:gap-1.5">
-              <div className="tabular-nums flex items-center gap-2 text-xs sm:flex-col sm:items-end sm:gap-0.5">
-                {due?.badge ? (
-                  <span className={`font-semibold ${due.badge.color}`}>{due.badge.label}</span>
-                ) : due?.dateLabel ? (
-                  <span className="text-muted-foreground">{due.dateLabel}</span>
-                ) : (
-                  <span className="text-[11px] text-muted-foreground/80">
-                    {created.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                  </span>
-                )}
-                {focusedLabel && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-                    <Timer className="h-3 w-3 text-primary" />
-                    {focusedLabel}
-                  </span>
-                )}
-                {isFocusedNote && (
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-primary">
-                    Focusing
-                  </span>
-                )}
-              </div>
+            {/* Col 3: Dedicated Tabular Uppercase Due Column */}
+            <div className="tabular-nums flex items-center justify-between gap-2 sm:flex-col sm:items-end sm:gap-0.5">
+              {due?.badge ? (
+                <span className={`text-[11px] font-semibold uppercase tracking-[0.04em] ${due.badge.color}`}>
+                  {due.badge.label}
+                </span>
+              ) : due?.dateLabel ? (
+                <span className="text-[11px] font-medium uppercase tracking-[0.04em] text-muted-foreground">
+                  {due.dateLabel}
+                </span>
+              ) : (
+                <span className="text-[11px] font-medium uppercase tracking-[0.04em] text-muted-foreground">
+                  {created.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                </span>
+              )}
+              {isFocusedNote && (
+                <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-primary">
+                  Focusing
+                </span>
+              )}
+            </div>
 
-              <div className="flex items-center gap-0.5 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+            {/* Col 4: Dedicated Tabular Focus Duration / Hover Row Actions */}
+            <div className="flex items-center justify-between gap-1 sm:justify-end">
+              <span
+                className={`tabular-nums text-xs font-medium sm:group-hover:hidden sm:group-focus-within:hidden ${
+                  focusedLabel ? "text-primary" : "text-muted-foreground"
+                }`}
+                title={focusedLabel ? `Logged focus: ${focusedLabel}` : "No focus time logged"}
+              >
+                {focusedLabel ?? "—"}
+              </span>
+
+              <div className="flex items-center gap-0.5 sm:hidden sm:group-hover:flex sm:group-focus-within:flex">
                 {onFocusNote && (
                   <Button
                     variant="ghost"
@@ -714,8 +738,8 @@ const NoteEntry = memo(function NoteEntry({
       onDrop={(e) => onDropItem(e, item.id)}
       onDragEnd={onDragEndItem}
       onDragLeave={() => {}}
-      className={`group relative flex flex-col overflow-hidden rounded-md border bg-card shadow-none transition-colors duration-150 ${
-        isFocusedNote ? "border-primary/70 ring-1 ring-primary/30" : "border-border hover:border-foreground/25"
+      className={`group relative flex flex-col gap-0 overflow-hidden rounded-xl border bg-card py-0 ring-0 shadow-xs transition-all duration-150 ${
+        isFocusedNote ? "border-primary/70 ring-1 ring-primary/30" : "border-border hover:border-foreground/20"
       } ${isDragging ? "scale-[0.98] opacity-40" : ""} ${isOver ? "ring-2 ring-primary/40" : ""} ${
         dragEnabled ? "cursor-grab active:cursor-grabbing" : ""
       } ${item.completed ? "bg-secondary/50 opacity-80" : ""}`}
@@ -725,12 +749,12 @@ const NoteEntry = memo(function NoteEntry({
           <div className="px-4 py-1">{editorBlock}</div>
         ) : (
           <>
-            <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3.5 py-2">
+            <div className="relative flex items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5">
               <div className="flex min-w-0 items-center gap-1.5">
                 <button
                   type="button"
                   aria-label="Drag to reorder note"
-                  className="flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground/60 transition-opacity hover:text-foreground active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                  className="flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground transition-opacity hover:text-foreground active:cursor-grabbing md:absolute md:left-0.5 md:top-1/2 md:-translate-y-1/2 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
                   title="Drag to reorder"
                   onPointerDown={() => onDragEnabledChange(true)}
                 >

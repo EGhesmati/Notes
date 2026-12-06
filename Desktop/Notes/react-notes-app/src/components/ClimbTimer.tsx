@@ -45,27 +45,29 @@ export function ClimbTimer({
 
   return (
     <div className="relative aspect-square w-[13.5rem] max-w-full sm:w-[14.5rem]">
-      <div className="absolute inset-0 overflow-hidden rounded-full border border-border/70 bg-background shadow-[inset_0_0_0_1px_hsl(var(--foreground)/0.025),inset_0_-10px_24px_hsl(var(--foreground)/0.025)]">
+      <div className="absolute inset-0 overflow-hidden rounded-full border border-primary/35 bg-background shadow-[inset_0_0_0_1px_hsl(var(--foreground)/0.025),inset_0_-10px_24px_hsl(var(--foreground)/0.025)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.32)]">
         <PixiWater
           waterLevel={waterLevel}
           running={running}
           paused={paused}
           completedPoints={Math.floor(visualPoints)}
         />
-        <div className="pointer-events-none absolute inset-1 rounded-full border border-white/30" />
+        <div className="pointer-events-none absolute inset-1 rounded-full border border-white/25" />
       </div>
       <div className="pointer-events-none absolute inset-x-0 top-[9%] z-10 flex justify-center">
         <div className="flex flex-col items-center text-center">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.34em] text-foreground/70">{PHASE_LABEL[phase]}</span>
-          <span className="mt-1 font-sans text-[2.65rem] font-light tracking-tight tabular-nums text-foreground sm:text-[2.9rem]">{formatTime(secondsLeft)}</span>
+          <span className="text-[10px] font-semibold uppercase tracking-[0.34em] text-muted-foreground">{PHASE_LABEL[phase]}</span>
+          <span className="mt-1 font-sans text-[2.75rem] font-extralight tracking-tight tabular-nums text-foreground sm:text-[3rem]">{formatTime(secondsLeft)}</span>
           <span className="mt-3 rounded-full border border-primary/25 bg-background/90 px-2.5 py-0.5 text-[10px] font-medium text-foreground/80 shadow-xs">
             {running && isFocus ? <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-primary" /> : null}
             {status}
           </span>
         </div>
       </div>
-      <div className="pointer-events-none absolute bottom-[6%] left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-1 text-[10px] font-medium tabular-nums text-muted-foreground">
-        {Math.min(totalPoints, Math.max(0, Math.floor(completedPoints)))} / {totalPoints}
+      <div className="pointer-events-none absolute bottom-[6%] left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-1 text-[10px] font-semibold tabular-nums text-foreground">
+        <span className="rounded-full bg-background/80 px-2 py-0.5 shadow-xs">
+          {Math.min(totalPoints, Math.max(0, Math.floor(completedPoints)))} / {totalPoints}
+        </span>
         <div className="h-0.5 w-10 overflow-hidden rounded-full bg-foreground/15">
           <div className="h-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, (completedPoints / Math.max(1, totalPoints)) * 100))}%` }} />
         </div>

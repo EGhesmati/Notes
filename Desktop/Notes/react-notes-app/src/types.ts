@@ -66,6 +66,32 @@ export const PRIORITY_BADGE: Record<Priority, { label: string; className: string
   },
 };
 
+export const PRIORITY_SWATCH: Record<Priority | "none", string> = {
+  high: "bg-[#b53e37] dark:bg-[#d98a6c]",
+  medium: "bg-[#b8862d] dark:bg-[#ebcb8b]",
+  low: "bg-[#2f6f8f] dark:bg-[#88c0d0]",
+  none: "bg-foreground/25 dark:bg-foreground/30",
+};
+
+const TAG_SWATCHES = [
+  "bg-[#2f6f8f] dark:bg-[#88c0d0]",
+  "bg-[#467356] dark:bg-[#a3be8c]",
+  "bg-[#4c6a8f] dark:bg-[#81a1c1]",
+  "bg-[#b8862d] dark:bg-[#ebcb8b]",
+  "bg-[#b53e37] dark:bg-[#d98a6c]",
+  "bg-[#73537d] dark:bg-[#b48ead]",
+] as const;
+
+export function tagSwatchClass(tag: string): string {
+  let hash = 2166136261;
+  const normalized = tag.trim().toLowerCase();
+  for (let i = 0; i < normalized.length; i += 1) {
+    hash ^= normalized.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return TAG_SWATCHES[Math.abs(hash) % TAG_SWATCHES.length];
+}
+
 export interface AppStats {
   readonly totalNotes: number;
   readonly visibleNotes: number;

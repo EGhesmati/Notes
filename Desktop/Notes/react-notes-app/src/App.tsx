@@ -25,15 +25,12 @@ import {
   ChevronDown,
   SlidersHorizontal,
   WifiOff,
-  Timer,
-  Headphones,
 } from "lucide-react";
 import { AppIcon } from "@/components/AppIcon";
 import { useTheme } from "@/hooks/use-theme";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useUserNotes } from "@/hooks/use-user-notes";
-import { usePomodoroStats, timePerNoteMap, todaysFocus, getDailyGoal } from "@/hooks/use-pomodoro-stats";
-import { extractNoteTitle } from "@/hooks/use-due-notifications";
+import { usePomodoroStats, timePerNoteMap } from "@/hooks/use-pomodoro-stats";
 import { changePassword, changeUsername } from "@/lib/api";
 import { PomodoroTimer } from "@/components/PomodoroTimer";
 import PomodoroStats from "@/components/PomodoroStats";
@@ -60,22 +57,6 @@ function toISO(date: string | undefined, time: string | undefined): string | und
   const mm = String(mNum).padStart(2, "0");
   const parsed = new Date(`${date}T${hh}:${mm}:00`);
   return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
-}
-
-function formatShortCountdown(iso: string): { label: string; urgent: boolean } {
-  const diffMs = new Date(iso).getTime() - Date.now();
-  const absMin = Math.max(1, Math.round(Math.abs(diffMs) / 60000));
-  const absHours = Math.floor(absMin / 60);
-  const absDays = Math.floor(absHours / 24);
-  if (diffMs < 0) {
-    return {
-      label: absDays >= 1 ? `Overdue ${absDays}d` : absHours >= 1 ? `Overdue ${absHours}h` : `Overdue ${absMin}m`,
-      urgent: true,
-    };
-  }
-  if (absMin < 60) return { label: `In ${absMin}m`, urgent: true };
-  if (absHours < 24) return { label: `In ${absHours}h`, urgent: absHours <= 6 };
-  return { label: absDays === 1 ? "Tomorrow" : `In ${absDays}d`, urgent: false };
 }
 
 export default function App() {
@@ -131,14 +112,11 @@ function AppShell({
 
   const { stats: pomoStats } = usePomodoroStats(userId);
   const timeOnNote = useMemo(() => timePerNoteMap(pomoStats), [pomoStats]);
-  const todayStats = useMemo(() => todaysFocus(pomoStats), [pomoStats]);
-  const dailyGoal = useMemo(() => getDailyGoal(userId), [userId]);
-  const dailyPct = dailyGoal > 0 ? Math.min(100, Math.round((todayStats.minutes / dailyGoal) * 100)) : 0;
 
   const [search, setSearch] = useState("");
 
   // Mutual exclusion across header overlays
-  const [activePanel, setActivePanel] = useState<"stats" | "sound" | "reminders" | null>(null);
+  const [activePanel, setActivePanel] = useState<"timer" | "stats" | "sound" | "reminders" | null>(null);
   const [focusedNoteId, setFocusedNoteId] = useState<number | null>(null);
 
   const [showUsers, setShowUsers] = useState(false);
@@ -148,17 +126,17 @@ function AppShell({
 
   const [view, setView] = useState<NotesViewMode>(() => {
     try {
-      const saved = localStorage.getItem("notes_view_mode");
+      const saved = localStorage.getItem("notes_view_mode_v2");
       if (saved === "grid" || saved === "kanban" || saved === "ledger") return saved;
-      return "ledger";
+      return "grid";
     } catch {
-      return "ledger";
+      return "grid";
     }
   });
 
   useEffect(() => {
     try {
-      localStorage.setItem("notes_view_mode", view);
+      localStorage.setItem("notes_view_mode_v2", view);
     } catch {
       // ignore
     }
@@ -198,20 +176,6 @@ function AppShell({
       }
     }
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
-  }, [notes]);
-
-  // Top 3 upcoming/overdue notes for the right-edge Focus Margin
-  const marginDeadlines = useMemo(() => {
-    return notes
-      .filter((n) => !n.completed && n.dueDate)
-      .map((n) => ({
-        note: n,
-        dueMs: new Date(n.dueDate!).getTime(),
-        title: extractNoteTitle(n.text),
-      }))
-      .filter((x) => Number.isFinite(x.dueMs))
-      .sort((a, b) => a.dueMs - b.dueMs)
-      .slice(0, 3);
   }, [notes]);
 
   const showComposerMeta =
@@ -293,6 +257,7 @@ function AppShell({
 
   const handleFocusNote = useCallback((id: number) => {
     setFocusedNoteId(id);
+    setActivePanel("timer");
   }, []);
 
   const filtered = useMemo(() => {
@@ -319,548 +284,459 @@ function AppShell({
   const hiddenTagCount = Math.max(0, allTags.length - MAX_COLLAPSED_TAGS);
 
   return (
-    <div className="flex min-h-svh flex-col bg-background lg:grid lg:grid-cols-[1fr_340px] xl:grid-cols-[1fr_360px]">
-      {/* Left: Main Archival Studio Ledger Sheet */}
-      <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 bg-background/95 backdrop-blur-sm">
-          <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 border-b-2 border-foreground px-4 py-3 sm:px-8 sm:py-3.5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <AppIcon className="h-6 w-6 shrink-0" />
-              <h1 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-                Flux
-              </h1>
-              {isOffline ? (
-                <span
-                  className="inline-flex items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground"
-                  title="Notes and focus sessions are stored locally on this device"
-                >
-                  <WifiOff className="h-3 w-3 shrink-0" />
-                  <span className="hidden sm:inline">Local</span>
-                </span>
-              ) : syncError ? (
-                <button
-                  type="button"
-                  onClick={retrySync}
-                  className="inline-flex items-center gap-1.5 rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-                  title={`${syncError} Click to retry sync.`}
-                >
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
-                  <span className="hidden sm:inline">Local</span>
-                </button>
-              ) : null}
-            </div>
-
-            <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-              <AmbientSoundPlayer
-                open={activePanel === "sound"}
-                onOpenChange={(v) => setActivePanel(v ? "sound" : null)}
-              />
-              <PomodoroStats
-                open={activePanel === "stats"}
-                onOpenChange={(v) => setActivePanel(v ? "stats" : null)}
-                notes={notes}
-              />
-              <UpcomingReminders
-                open={activePanel === "reminders"}
-                onOpenChange={(v) => setActivePanel(v ? "reminders" : null)}
-                notes={notes}
-                onFocusNote={handleFocusNote}
-                onToggleComplete={toggleComplete}
-              />
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => {
-                  setActivePanel(null);
-                  setShowTrash(true);
-                }}
-                aria-label={trash.length > 0 ? `Trash (${trash.length} items)` : "Trash"}
-                className="relative h-10 w-10 sm:h-8 sm:w-8 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
-                title="Trash"
+    <div className="flex min-h-svh flex-col bg-background">
+      {/* Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6">
+          <div className="flex min-w-0 shrink-0 items-center gap-2">
+            <AppIcon className="h-6 w-6 shrink-0" />
+            <h1 className="text-base font-semibold tracking-tight text-foreground">Flux</h1>
+            {isOffline ? (
+              <span
+                className="hidden sm:inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                title="Notes and focus sessions are stored locally on this device"
               >
-                <Trash2 className="h-4 w-4" />
-                {trash.length > 0 && (
-                  <span className="tabular-nums absolute right-0.5 top-0.5 sm:-right-0.5 sm:-top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-destructive-foreground">
-                    {trash.length}
-                  </span>
-                )}
-              </Button>
+                <WifiOff className="h-3 w-3 shrink-0" />
+                <span>Local</span>
+              </span>
+            ) : syncError ? (
+              <button
+                type="button"
+                onClick={retrySync}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-md bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                title={`${syncError} Click to retry sync.`}
+              >
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-destructive" aria-hidden="true" />
+                <span>Local</span>
+              </button>
+            ) : null}
+          </div>
 
-              <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+            <PomodoroTimer
+              open={activePanel === "timer"}
+              onOpenChange={(v) => setActivePanel(v ? "timer" : null)}
+              notes={notes}
+              focusedNoteId={focusedNoteId}
+              onFocusedNoteChange={setFocusedNoteId}
+            />
+            <AmbientSoundPlayer
+              open={activePanel === "sound"}
+              onOpenChange={(v) => setActivePanel(v ? "sound" : null)}
+            />
+            <PomodoroStats
+              open={activePanel === "stats"}
+              onOpenChange={(v) => setActivePanel(v ? "stats" : null)}
+              notes={notes}
+            />
+            <UpcomingReminders
+              open={activePanel === "reminders"}
+              onOpenChange={(v) => setActivePanel(v ? "reminders" : null)}
+              notes={notes}
+              onFocusNote={handleFocusNote}
+              onToggleComplete={toggleComplete}
+            />
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => {
+                setActivePanel(null);
+                setShowTrash(true);
+              }}
+              aria-label={trash.length > 0 ? `Trash (${trash.length} items)` : "Trash"}
+              className="relative h-9 w-9 sm:h-8 sm:w-8 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
+              title="Trash"
+            >
+              <Trash2 className="h-4 w-4" />
+              {trash.length > 0 && (
+                <span className="tabular-nums absolute right-0.5 top-0.5 sm:-right-0.5 sm:-top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-destructive-foreground">
+                  {trash.length}
+                </span>
+              )}
+            </Button>
 
-              <BaseMenu.Root>
-                <BaseMenu.Trigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      aria-label="Account and preferences"
-                      className="h-10 min-w-10 gap-1.5 rounded-md px-2 sm:h-8 sm:min-w-0 sm:px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
-                    >
-                      <UserRound className="h-4 w-4 shrink-0" />
-                      {user?.name && (
-                        <span className="hidden max-w-20 truncate sm:inline">{user.name}</span>
-                      )}
-                      <ChevronDown className="hidden h-3.5 w-3.5 opacity-60 sm:inline" />
-                    </Button>
-                  }
-                />
-                <BaseMenu.Portal>
-                  <BaseMenu.Positioner align="end" sideOffset={8} className="z-50">
-                    <BaseMenu.Popup className="min-w-48 overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-xl outline-none transition-all duration-150 data-starting-style:scale-[0.98] data-starting-style:opacity-0 data-ending-style:scale-[0.98] data-ending-style:opacity-0">
-                      <div className="mb-1 border-b border-border/60 px-2.5 py-2">
-                        <p className="truncate text-xs font-semibold text-foreground">
-                          {user?.name || "Workspace"}
-                        </p>
-                        <p className="text-[11px] text-muted-foreground">
-                          {isOffline ? "Offline · saved on this device" : "Synced account"}
-                        </p>
-                      </div>
+            <span className="mx-1 hidden h-4 w-px bg-border sm:block" aria-hidden="true" />
 
-                      {!isOffline && (
-                        <BaseMenu.Item
-                          onClick={() => {
-                            setActivePanel(null);
-                            setShowAccount(true);
-                          }}
-                          className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-2.5 py-1.5 text-xs font-medium text-foreground outline-none data-highlighted:bg-secondary"
-                        >
-                          <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
-                          Account settings
-                        </BaseMenu.Item>
-                      )}
+            <BaseMenu.Root>
+              <BaseMenu.Trigger
+                render={
+                  <Button
+                    variant="ghost"
+                    aria-label="Account and preferences"
+                    className="h-9 min-w-9 gap-1.5 rounded-lg px-2 sm:h-8 sm:min-w-0 sm:px-2.5 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  >
+                    <UserRound className="h-4 w-4 shrink-0" />
+                    {user?.name && (
+                      <span className="hidden max-w-24 truncate sm:inline">{user.name}</span>
+                    )}
+                    <ChevronDown className="hidden h-3.5 w-3.5 opacity-60 sm:inline" />
+                  </Button>
+                }
+              />
+              <BaseMenu.Portal>
+                <BaseMenu.Positioner align="end" sideOffset={8} className="z-50">
+                  <BaseMenu.Popup className="min-w-48 overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-xl outline-none transition-all duration-150 data-starting-style:scale-[0.98] data-starting-style:opacity-0 data-ending-style:scale-[0.98] data-ending-style:opacity-0">
+                    <div className="mb-1 border-b border-border/60 px-2.5 py-2">
+                      <p className="truncate text-xs font-semibold text-foreground">
+                        {user?.name || "Workspace"}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {isOffline ? "Offline · saved on this device" : "Synced account"}
+                      </p>
+                    </div>
 
-                      {user?.isAdmin && (
-                        <BaseMenu.Item
-                          onClick={() => {
-                            setActivePanel(null);
-                            setShowUsers(true);
-                          }}
-                          className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-2.5 py-1.5 text-xs font-medium text-foreground outline-none data-highlighted:bg-secondary"
-                        >
-                          <Shield className="h-3.5 w-3.5 text-muted-foreground" />
-                          Manage users
-                        </BaseMenu.Item>
-                      )}
-
-                      <BaseMenu.Item
-                        onClick={onToggleTheme}
-                        className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-2.5 py-1.5 text-xs font-medium text-foreground outline-none data-highlighted:bg-secondary"
-                      >
-                        {theme === "dark" ? (
-                          <Sun className="h-3.5 w-3.5 text-muted-foreground" />
-                        ) : (
-                          <Moon className="h-3.5 w-3.5 text-muted-foreground" />
-                        )}
-                        {theme === "dark" ? "Fjord frost (Light)" : "Polar night (Dark)"}
-                      </BaseMenu.Item>
-
-                      <BaseMenu.Separator className="my-1 h-px bg-border/60" />
-
+                    {!isOffline && (
                       <BaseMenu.Item
                         onClick={() => {
                           setActivePanel(null);
-                          setShowSignOut(true);
+                          setShowAccount(true);
                         }}
-                        className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-2.5 py-1.5 text-xs font-medium text-destructive outline-none data-highlighted:bg-destructive/10"
+                        className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground outline-none data-highlighted:bg-secondary"
                       >
-                        <LogOut className="h-3.5 w-3.5" />
-                        Sign out
+                        <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
+                        Account settings
                       </BaseMenu.Item>
-                    </BaseMenu.Popup>
-                  </BaseMenu.Positioner>
-                </BaseMenu.Portal>
-              </BaseMenu.Root>
+                    )}
+
+                    {user?.isAdmin && (
+                      <BaseMenu.Item
+                        onClick={() => {
+                          setActivePanel(null);
+                          setShowUsers(true);
+                        }}
+                        className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground outline-none data-highlighted:bg-secondary"
+                      >
+                        <Shield className="h-3.5 w-3.5 text-muted-foreground" />
+                        Manage users
+                      </BaseMenu.Item>
+                    )}
+
+                    <BaseMenu.Item
+                      onClick={onToggleTheme}
+                      className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground outline-none data-highlighted:bg-secondary"
+                    >
+                      {theme === "dark" ? (
+                        <Sun className="h-3.5 w-3.5 text-muted-foreground" />
+                      ) : (
+                        <Moon className="h-3.5 w-3.5 text-muted-foreground" />
+                      )}
+                      {theme === "dark" ? "Fjord frost (Light)" : "Polar night (Dark)"}
+                    </BaseMenu.Item>
+
+                    <BaseMenu.Separator className="my-1 h-px bg-border/60" />
+
+                    <BaseMenu.Item
+                      onClick={() => {
+                        setActivePanel(null);
+                        setShowSignOut(true);
+                      }}
+                      className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-destructive outline-none data-highlighted:bg-destructive/10"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      Sign out
+                    </BaseMenu.Item>
+                  </BaseMenu.Popup>
+                </BaseMenu.Positioner>
+              </BaseMenu.Portal>
+            </BaseMenu.Root>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 pt-6 sm:px-6 sm:pt-7">
+        {/* Elevated Card Composer */}
+        <section
+          aria-label="New note"
+          className="mb-6 rounded-xl border border-border bg-card px-4 py-3 shadow-xs transition-colors focus-within:border-primary/50"
+        >
+          <div className="flex items-start gap-2.5">
+            <AutoTextarea
+              ref={composerRef}
+              minRows={1}
+              maxHeight={200}
+              placeholder="Write a note, #tag, or Markdown..."
+              aria-label="Write a new note"
+              value={text}
+              onFocus={() => setComposerExpanded(true)}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  addNote();
+                } else if (e.key === "Enter" && !e.shiftKey && !text.includes("\n")) {
+                  e.preventDefault();
+                  addNote();
+                }
+              }}
+              className="min-h-10 flex-1 border-transparent bg-transparent px-0 py-2 text-sm shadow-none placeholder:text-muted-foreground focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent"
+            />
+            <div className="flex shrink-0 items-center gap-1.5 pt-1">
+              {!showComposerMeta && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setComposerExpanded(true)}
+                  aria-label="Show priority, due date, and tag options"
+                  title="Priority, due date, and tags"
+                  className="h-9 w-9 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
+                >
+                  <SlidersHorizontal className="h-4 w-4" />
+                </Button>
+              )}
+              <Button
+                onClick={addNote}
+                disabled={!text.trim()}
+                className="h-9 rounded-lg bg-foreground px-3.5 text-xs font-semibold text-background hover:bg-foreground/90"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add note</span>
+              </Button>
             </div>
           </div>
-        </header>
 
-        <main className="mx-auto w-full max-w-4xl flex-1 px-4 pb-12 pt-4 sm:px-8 sm:pt-5">
-          {/* Borderless Inline Archival Composer */}
-          <section aria-label="New note" className="border-b border-border pb-3.5">
-            <div className="flex items-start gap-2.5">
-              <AutoTextarea
-                ref={composerRef}
-                minRows={1}
-                maxHeight={200}
-                placeholder="Write a note, #tag, or Markdown..."
-                aria-label="Write a new note"
-                value={text}
-                onFocus={() => setComposerExpanded(true)}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => {
-                  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                    e.preventDefault();
-                    addNote();
-                  } else if (e.key === "Enter" && !e.shiftKey && !text.includes("\n")) {
-                    e.preventDefault();
-                    addNote();
-                  }
-                }}
-                className="min-h-10 flex-1 border-transparent bg-transparent px-0 py-2 text-[15px] shadow-none placeholder:text-muted-foreground focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent"
-              />
-              <div className="flex shrink-0 items-center gap-1 pt-1">
-                {!showComposerMeta && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setComposerExpanded(true)}
-                    aria-label="Show priority, due date, and tag options"
-                    title="Priority, due date, and tags"
-                    className="h-9 w-9 text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  >
-                    <SlidersHorizontal className="h-4 w-4" />
-                  </Button>
-                )}
-                <Button
-                  onClick={addNote}
-                  disabled={!text.trim()}
-                  className="h-9 rounded-md bg-foreground px-3.5 text-xs font-medium text-background hover:bg-foreground/90"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Add note</span>
-                </Button>
-              </div>
-            </div>
-
-            {showComposerMeta && (
-              <div className="mt-2.5 flex flex-wrap items-center gap-x-3.5 gap-y-2 pt-2">
-                <div className="flex items-center gap-1">
-                  <span className="mr-0.5 text-[11px] font-medium text-muted-foreground">Priority</span>
-                  {(["low", "medium", "high"] as Priority[]).map((p) => {
-                    const sel = priority === p;
-                    const b = PRIORITY_BADGE[p];
-                    return (
-                      <button
-                        key={p}
-                        type="button"
-                        aria-pressed={sel}
-                        onClick={() => setPriority((prev) => (prev === p ? undefined : p))}
-                        className={`min-h-7 rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] transition-colors ${
-                          sel
-                            ? `${b.className} ring-1 ring-current/35`
-                            : "bg-secondary text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        {b.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <span className="hidden h-3.5 w-px bg-border sm:inline-block" aria-hidden="true" />
-
-                <div className="flex items-center gap-1.5">
-                  <label htmlFor="composer-due" className="text-[11px] font-medium text-muted-foreground">
-                    Due
-                  </label>
-                  <input
-                    id="composer-due"
-                    type="date"
-                    value={dueDate}
-                    onChange={(e) => {
-                      setDueDate(e.target.value);
-                      if (!e.target.value) setDueTime("");
-                    }}
-                    className="h-7 w-32 rounded border border-input bg-card px-2 text-xs text-foreground focus:border-ring focus:outline-none"
-                  />
-                  {dueDate && <TimeChips value={dueTime} onChange={setDueTime} />}
-                </div>
-
-                <span className="hidden h-3.5 w-px bg-border sm:inline-block" aria-hidden="true" />
-
-                <div className="flex flex-wrap items-center gap-1">
-                  <span className="mr-0.5 text-[11px] font-medium text-muted-foreground">Tags</span>
-                  {noteTags.map((t) => (
-                    <span
-                      key={t}
-                      className="inline-flex items-center gap-1 rounded bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-primary"
-                    >
-                      #{t}
-                      <button
-                        type="button"
-                        aria-label={`Remove tag ${t}`}
-                        onClick={() => setNoteTags((prev) => prev.filter((x) => x !== t))}
-                        className="text-primary/70 hover:text-destructive"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </span>
-                  ))}
-                  <input
-                    type="text"
-                    placeholder="+tag"
-                    aria-label="Add tag"
-                    value={tagInput}
-                    onChange={(e) => setTagInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        const clean = tagInput.trim().replace(/^#/, "");
-                        if (clean && !noteTags.includes(clean)) {
-                          setNoteTags((prev) => [...prev, clean]);
-                        }
-                        setTagInput("");
-                      }
-                    }}
-                    className="h-7 w-20 rounded border border-input bg-card px-2 text-xs text-foreground focus:border-ring focus:outline-none"
-                  />
-                </div>
-
-                <span className="ml-auto hidden text-[11px] text-muted-foreground xl:inline">
-                  {text.includes("\n") ? "Ctrl/⌘+Enter to save" : "Shift+Enter for new line"}
-                </span>
-              </div>
-            )}
-          </section>
-
-          {/* Editorial Filter, Search & View Strip */}
-          <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1 sm:max-w-xs">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                ref={searchRef}
-                placeholder="Filter notes or #tags... (/)"
-                aria-label="Search notes or tags"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="h-8 rounded-md bg-card pl-8 pr-8 text-xs"
-              />
-              {search.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSearch("")}
-                  aria-label="Clear search"
-                  className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between gap-4 sm:justify-end">
-              <span className="tabular-nums text-xs text-muted-foreground">
-                {debouncedSearch ? `${filtered.length} of ${notes.length}` : `${notes.length} note${notes.length !== 1 ? "s" : ""}`}
-              </span>
-
-              <div
-                role="group"
-                aria-label="Notes layout view"
-                className="flex items-center gap-3 text-xs font-medium"
-              >
-                {(
-                  [
-                    { key: "ledger", label: "Ledger", Icon: List },
-                    { key: "grid", label: "Cards", Icon: LayoutGrid },
-                    { key: "kanban", label: "Board", Icon: Columns3 },
-                  ] as const
-                ).map(({ key, label, Icon }) => {
-                  const active = view === key;
+          {showComposerMeta && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-border/70 pt-3">
+              <div className="flex items-center gap-1">
+                <span className="mr-0.5 text-xs font-medium text-muted-foreground">Priority</span>
+                {(["low", "medium", "high"] as Priority[]).map((p) => {
+                  const sel = priority === p;
+                  const b = PRIORITY_BADGE[p];
                   return (
                     <button
-                      key={key}
+                      key={p}
                       type="button"
-                      aria-pressed={active}
-                      onClick={() => setView(key)}
-                      title={`${label} view`}
-                      className={`inline-flex min-h-8 items-center gap-1.5 border-b-2 pb-0.5 transition-colors ${
-                        active
-                          ? "border-primary font-semibold text-foreground"
-                          : "border-transparent text-muted-foreground hover:text-foreground"
+                      aria-pressed={sel}
+                      onClick={() => setPriority((prev) => (prev === p ? undefined : p))}
+                      className={`min-h-7 rounded-md px-2.5 py-0.5 text-xs font-medium transition-colors ${
+                        sel
+                          ? `${b.className} ring-1 ring-current/35`
+                          : "bg-secondary text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      <Icon className="h-3.5 w-3.5" />
-                      <span>{label}</span>
+                      {b.label}
                     </button>
                   );
                 })}
               </div>
-            </div>
-          </div>
 
-          {/* Editorial Underlined Tag Bar */}
-          {allTags.length > 0 && (
-            <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 pb-1 text-xs">
+              <span className="hidden h-3.5 w-px bg-border sm:inline-block" aria-hidden="true" />
+
+              <div className="flex items-center gap-1.5">
+                <label htmlFor="composer-due" className="text-xs font-medium text-muted-foreground">
+                  Due
+                </label>
+                <input
+                  id="composer-due"
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => {
+                    setDueDate(e.target.value);
+                    if (!e.target.value) setDueTime("");
+                  }}
+                  className="h-8 sm:h-7 w-34 rounded-md border border-input bg-background px-2 text-xs text-foreground focus:border-ring focus:outline-none"
+                />
+                {dueDate && <TimeChips value={dueTime} onChange={setDueTime} />}
+              </div>
+
+              <span className="hidden h-3.5 w-px bg-border sm:inline-block" aria-hidden="true" />
+
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="mr-0.5 text-xs font-medium text-muted-foreground">Tags</span>
+                {noteTags.map((t) => (
+                  <span
+                    key={t}
+                    className="inline-flex items-center gap-1 rounded-md bg-primary/15 px-2 py-0.5 text-xs font-medium text-[#235670] dark:text-primary"
+                  >
+                    #{t}
+                    <button
+                      type="button"
+                      aria-label={`Remove tag ${t}`}
+                      onClick={() => setNoteTags((prev) => prev.filter((x) => x !== t))}
+                      className="text-primary/70 hover:text-destructive"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+                <input
+                  type="text"
+                  placeholder="+tag"
+                  aria-label="Add tag"
+                  value={tagInput}
+                  onChange={(e) => setTagInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      const clean = tagInput.trim().replace(/^#/, "");
+                      if (clean && !noteTags.includes(clean)) {
+                        setNoteTags((prev) => [...prev, clean]);
+                      }
+                      setTagInput("");
+                    }
+                  }}
+                  className="h-8 sm:h-7 w-20 rounded-md border border-input bg-background px-2 text-xs text-foreground focus:border-ring focus:outline-none"
+                />
+              </div>
+
+              <span className="ml-auto hidden text-[11px] text-muted-foreground lg:inline">
+                {text.includes("\n") ? "Ctrl/⌘+Enter to save" : "Shift+Enter for new line"}
+              </span>
+            </div>
+          )}
+        </section>
+
+        {/* Search & View Toolbar */}
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative flex-1 sm:max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              ref={searchRef}
+              placeholder="Search notes or #tags... (/)"
+              aria-label="Search notes or tags"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-9 rounded-lg bg-card pl-9 pr-9 text-sm"
+            />
+            {search.length > 0 && (
               <button
                 type="button"
-                aria-pressed={selectedTag === null}
-                onClick={() => setSelectedTag(null)}
-                className={`border-b-2 pb-1 font-medium transition-colors ${
-                  selectedTag === null
-                    ? "border-primary font-semibold text-foreground"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                }`}
+                onClick={() => setSearch("")}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
               >
-                All ({notes.length})
+                <X className="h-3.5 w-3.5" />
               </button>
-              {visibleTags.map(([tag, count]) => {
-                const active = selectedTag === tag;
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-3 sm:justify-end">
+            <div className="tabular-nums flex items-center gap-2 text-xs text-muted-foreground">
+              <span>
+                {notes.length} note{notes.length !== 1 && "s"}
+              </span>
+              {debouncedSearch && (
+                <Badge variant="outline" className="tabular-nums text-[11px]">
+                  {filtered.length} match{filtered.length !== 1 && "es"}
+                </Badge>
+              )}
+            </div>
+
+            <div
+              role="group"
+              aria-label="Notes layout view"
+              className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-card p-0.5"
+            >
+              {(
+                [
+                  { key: "grid", label: "Grid", Icon: LayoutGrid },
+                  { key: "ledger", label: "List", Icon: List },
+                  { key: "kanban", label: "Board", Icon: Columns3 },
+                ] as const
+              ).map(({ key, label, Icon }) => {
+                const active = view === key;
                 return (
                   <button
-                    key={tag}
+                    key={key}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setSelectedTag((prev) => (prev === tag ? null : tag))}
-                    className={`tabular-nums inline-flex items-center gap-1 border-b-2 pb-1 font-medium transition-colors ${
+                    onClick={() => setView(key)}
+                    title={`${label} view`}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${
                       active
-                        ? "border-primary font-semibold text-foreground"
-                        : "border-transparent text-muted-foreground hover:text-foreground"
+                        ? "bg-secondary text-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
-                    <span>#{tag}</span>
-                    <span className="text-[11px] text-muted-foreground">{count}</span>
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{label}</span>
                   </button>
                 );
               })}
-              {hiddenTagCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllTags((v) => !v)}
-                  className="pb-1 text-[11px] font-medium text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground"
-                >
-                  {showAllTags ? "Show fewer" : `+${hiddenTagCount} more`}
-                </button>
-              )}
-            </div>
-          )}
-
-          {notes.length === 0 && !debouncedSearch ? (
-            <div className="border-y border-dashed border-border py-16 text-center">
-              <Inbox className="mx-auto mb-3 h-6 w-6 text-muted-foreground" />
-              <p className="text-sm font-medium text-foreground">Your ledger is open</p>
-              <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
-                Start typing above (or press <kbd className="rounded border border-border bg-secondary px-1 py-0.5 font-mono text-[10px]">n</kbd>), add #tags, and pair any note directly with the koi focus vessel on the right.
-              </p>
-            </div>
-          ) : (
-            <Suspense
-              fallback={
-                <div className="flex justify-center py-20">
-                  <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-                </div>
-              }
-            >
-              <NotesGrid
-                notes={filtered}
-                onDelete={deleteNote}
-                onEdit={editNote}
-                onTogglePin={togglePin}
-                onToggleComplete={toggleComplete}
-                onSelectTag={(t) => setSelectedTag((prev) => (prev === t ? null : t))}
-                onFocusNote={handleFocusNote}
-                activeFocusNoteId={focusedNoteId}
-                onReorder={handleReorder}
-                timeOnNote={timeOnNote}
-                view={view}
-              />
-            </Suspense>
-          )}
-        </main>
-      </div>
-
-      {/* Right: Permanent Tinted Marginalia Focus Column (always-on Focus Strip on mobile) */}
-      <aside
-        aria-label="Focus margin"
-        className="order-first flex flex-col justify-between bg-muted lg:order-none lg:sticky lg:top-0 lg:h-svh lg:overflow-y-auto lg:border-l lg:border-border lg:px-6 lg:py-6"
-      >
-        <PomodoroTimer
-          notes={notes}
-          focusedNoteId={focusedNoteId}
-          onFocusedNoteChange={setFocusedNoteId}
-        />
-
-        {/* Desktop Marginalia Studio Summary: Upcoming Deadlines + Daily Rhythm + Sound */}
-        <div className="mt-6 hidden flex-col gap-5 border-t border-border/80 pt-5 lg:flex">
-          {/* Upcoming Deadlines */}
-          <div>
-            <div className="mb-2.5 flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                Upcoming
-              </span>
-              <button
-                type="button"
-                onClick={() => setActivePanel("reminders")}
-                className="text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-              >
-                All alerts
-              </button>
-            </div>
-            {marginDeadlines.length === 0 ? (
-              <p className="text-xs text-muted-foreground">No deadlines scheduled.</p>
-            ) : (
-              <div className="space-y-2">
-                {marginDeadlines.map(({ note, title }) => {
-                  const cd = formatShortCountdown(note.dueDate!);
-                  return (
-                    <button
-                      key={note.id}
-                      type="button"
-                      onClick={() => handleFocusNote(note.id)}
-                      className="group flex w-full items-center justify-between gap-2 rounded py-1 text-left text-xs transition-colors hover:text-primary"
-                    >
-                      <span className="min-w-0 flex-1 truncate font-medium text-foreground group-hover:text-primary">
-                        {title}
-                      </span>
-                      <span
-                        className={`tabular-nums shrink-0 text-[11px] font-semibold ${
-                          cd.label.startsWith("Overdue")
-                            ? "text-destructive"
-                            : cd.urgent
-                              ? "text-primary"
-                              : "text-muted-foreground"
-                        }`}
-                      >
-                        {cd.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Daily Focus Rhythm & Sound Quick Access */}
-          <div className="space-y-3 border-t border-border/80 pt-4">
-            <div>
-              <div className="mb-1.5 flex items-center justify-between text-xs">
-                <span className="font-medium text-foreground">Today’s focus</span>
-                <button
-                  type="button"
-                  onClick={() => setActivePanel("stats")}
-                  className="tabular-nums text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  {todayStats.minutes} / {dailyGoal}m
-                </button>
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/15">
-                <div
-                  className="h-full rounded-full bg-primary transition-all duration-500"
-                  style={{ width: `${dailyPct}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between pt-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setActivePanel("sound")}
-                className="inline-flex items-center gap-1.5 font-medium text-muted-foreground transition-colors hover:text-foreground"
-              >
-                <Headphones className="h-3.5 w-3.5" />
-                <span>Ambient sound</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActivePanel("stats")}
-                className="inline-flex items-center gap-1 font-medium text-muted-foreground transition-colors hover:text-foreground"
-              >
-                <Timer className="h-3.5 w-3.5" />
-                <span>Stats</span>
-              </button>
             </div>
           </div>
         </div>
-      </aside>
+
+        {/* Tag Filter Pills */}
+        {allTags.length > 0 && (
+          <div className="mb-5 flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              aria-pressed={selectedTag === null}
+              onClick={() => setSelectedTag(null)}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                selectedTag === null
+                  ? "bg-foreground text-background"
+                  : "border border-border bg-card text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              All ({notes.length})
+            </button>
+            {visibleTags.map(([tag, count]) => {
+              const active = selectedTag === tag;
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelectedTag((prev) => (prev === tag ? null : tag))}
+                  className={`tabular-nums inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                    active
+                      ? "bg-primary text-primary-foreground"
+                      : "border border-border bg-card text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <span>#{tag}</span>
+                  <span className={active ? "text-primary-foreground/85" : "text-muted-foreground"}>
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+            {hiddenTagCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowAllTags((v) => !v)}
+                className="px-2 py-1 text-xs font-medium text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground"
+              >
+                {showAllTags ? "Show fewer" : `+${hiddenTagCount} more`}
+              </button>
+            )}
+          </div>
+        )}
+
+        {notes.length === 0 && !debouncedSearch ? (
+          <div className="rounded-xl border border-dashed border-border bg-card/50 py-16 text-center">
+            <Inbox className="mx-auto mb-3 h-7 w-7 text-muted-foreground" />
+            <p className="text-sm font-medium text-foreground">No notes yet</p>
+            <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
+              Start typing above (or press <kbd className="rounded border border-border bg-secondary px-1 py-0.5 font-mono text-[10px]">n</kbd>), add #tags, and link notes to your koi focus timer from the top bar.
+            </p>
+          </div>
+        ) : (
+          <Suspense
+            fallback={
+              <div className="flex justify-center py-20">
+                <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+              </div>
+            }
+          >
+            <NotesGrid
+              notes={filtered}
+              onDelete={deleteNote}
+              onEdit={editNote}
+              onTogglePin={togglePin}
+              onToggleComplete={toggleComplete}
+              onSelectTag={(t) => setSelectedTag((prev) => (prev === t ? null : t))}
+              onFocusNote={handleFocusNote}
+              activeFocusNoteId={focusedNoteId}
+              onReorder={handleReorder}
+              timeOnNote={timeOnNote}
+              view={view}
+            />
+          </Suspense>
+        )}
+      </main>
 
       {user?.isAdmin && showUsers && <UsersModal open onClose={() => setShowUsers(false)} />}
 

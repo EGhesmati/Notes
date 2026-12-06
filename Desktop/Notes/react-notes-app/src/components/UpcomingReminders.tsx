@@ -115,9 +115,9 @@ export function UpcomingReminders({
                 ? `Upcoming reminders (${totalCount})`
                 : "Upcoming reminders"
             }
-            className={`relative h-10 w-10 sm:h-8 sm:w-8 rounded-lg transition-colors ${
+            className={`relative h-9 w-9 sm:h-8 sm:w-8 rounded-lg transition-colors ${
               open
-                ? "bg-primary/15 text-primary"
+                ? "bg-primary/15 text-[#235670] dark:text-primary"
                 : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
             }`}
             title="Upcoming reminders"

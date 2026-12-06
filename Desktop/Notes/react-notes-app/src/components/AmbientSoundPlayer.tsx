@@ -80,9 +80,9 @@ export function AmbientSoundPlayer({
         onClick={() => setOpen(!open)}
         aria-label="Ambient sound"
         aria-expanded={open}
-        className={`h-10 min-w-10 gap-1.5 rounded-lg px-2.5 sm:h-8 sm:min-w-0 sm:px-2.5 text-xs font-medium transition-colors ${
+        className={`h-9 min-w-9 gap-1.5 rounded-lg px-2 sm:h-8 sm:min-w-0 sm:px-2.5 text-xs font-medium transition-colors ${
           isPlaying || open
-            ? "bg-primary/15 text-primary"
+            ? "bg-primary/15 text-[#235670] dark:text-primary"
             : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
         }`}
         title="Ambient sound"

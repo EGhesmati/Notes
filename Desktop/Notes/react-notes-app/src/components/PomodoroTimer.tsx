@@ -1,12 +1,12 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import {
   motion,
+  AnimatePresence,
   MotionConfig,
 } from "framer-motion";
 import {
   X,
   Check,
-  ChevronDown,
   ChevronRight,
   Clock,
   Play,
@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AppPopover, AppPopoverTitle, AppPopoverClose } from "@/components/ui/popover";
 import { AppDialog, AppDialogTitle, AppDialogClose } from "@/components/ui/dialog";
 import { useAuth } from "@/lib/auth-context";
 import { recordCompletion, usePomodoroStats, getDailyGoal, todaysFocus, getAscent, incrementAscent, resetAscent, setAscent as setAscentPoints } from "@/hooks/use-pomodoro-stats";
@@ -433,16 +434,30 @@ function SecondaryButton({
 }
 
 export function PomodoroTimer({
+  open: controlledOpen,
+  onOpenChange,
   notes = [],
   focusedNoteId = null,
   onFocusedNoteChange,
 }: {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   notes?: readonly NoteItem[];
   focusedNoteId?: number | null;
   onFocusedNoteChange?: (id: number | null) => void;
 }) {
   const { user, isOffline } = useAuth();
   const userId = user?.id ?? 0;
+
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = useCallback(
+    (next: boolean) => {
+      if (onOpenChange) onOpenChange(next);
+      else setInternalOpen(next);
+    },
+    [onOpenChange],
+  );
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const endAtRef = useRef<number | null>(null);
@@ -451,9 +466,6 @@ export function PomodoroTimer({
 
   const soundRef = useRef(true);
   const autoStartRef = useRef(false);
-
-  const [mobileExpanded, setMobileExpanded] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [confirmAction, setConfirmAction] = useState<"reset" | "skip" | "reset-points" | null>(null);
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | "unsupported">(() => {
@@ -1121,13 +1133,6 @@ export function PomodoroTimer({
     };
   }, []);
 
-  // Auto-expand mobile drawer when user clicks "Focus" on a note card
-  useEffect(() => {
-    if (focusedNoteId !== null) {
-      setMobileExpanded(true);
-    }
-  }, [focusedNoteId]);
-
   useEffect(() => {
     const originalTitle = document.title;
     if (running) {
@@ -1187,6 +1192,10 @@ export function PomodoroTimer({
     return firstLine.replace(/^#{1,6}\s+/, "").replace(/^[-*+]\s+/, "").trim() || "Untitled note";
   }, [focusedNote]);
 
+  const scrollToSettings = useCallback(() => {
+    settingsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
   const handleClearNotes = useCallback(() => {
     setSelectedNoteId(null);
     setNotePickerOpen(false);
@@ -1199,78 +1208,69 @@ export function PomodoroTimer({
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="flex flex-col">
-        {/* Mobile compact persistent Focus strip (< lg) */}
-        <div className="flex items-center justify-between gap-2 border-b border-border bg-muted px-4 py-2.5 lg:hidden">
-          <button
-            type="button"
-            onClick={() => setMobileExpanded((v) => !v)}
-            aria-expanded={mobileExpanded}
-            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-          >
-            <span
-              className={`h-2 w-2 shrink-0 rounded-full ${
-                running ? "bg-primary" : "bg-foreground/30"
-              }`}
-              aria-hidden="true"
-            />
-            <span className="tabular-nums text-sm font-semibold text-foreground">
-              {formatTime(secondsLeft)}
-            </span>
-            <span className="truncate text-xs text-muted-foreground">
-              {focusedNoteLabel ? focusedNoteLabel : PHASE_SESSION_LABEL[phase]}
-            </span>
-            <ChevronDown
-              className={`ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-150 ${
-                mobileExpanded ? "rotate-180" : ""
-              }`}
-            />
-          </button>
+      <AppPopover
+        open={open}
+        onOpenChange={setOpen}
+        contentClassName="flex max-h-[min(calc(100svh-5rem),40rem)] w-[min(calc(100vw-1.5rem),22.5rem)] flex-col"
+        trigger={
           <Button
-            size="sm"
-            onClick={start}
-            aria-label={running ? "Pause focus timer" : "Start focus timer"}
-            className="h-8 shrink-0 rounded-md bg-foreground px-3 text-xs font-medium text-background hover:bg-foreground/90"
+            variant="ghost"
+            aria-label={running ? `Focus timer running, ${formatTime(secondsLeft)} remaining` : "Focus timer"}
+            className={`h-9 min-w-9 gap-1 rounded-lg px-2 sm:h-8 sm:min-w-0 sm:gap-1.5 sm:px-2.5 text-xs font-medium transition-colors ${
+              open || running
+                ? "bg-primary/15 text-[#235670] dark:text-primary"
+                : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+            }`}
+            title="Focus timer"
           >
-            {running ? <Pause className="mr-1 h-3 w-3 fill-current" /> : <Play className="mr-1 h-3 w-3 fill-current" />}
-            {running ? "Pause" : "Start"}
+            <Clock className="h-4 w-4 shrink-0" />
+            {running ? (
+              <span className="tabular-nums font-semibold">{formatTime(secondsLeft)}</span>
+            ) : (
+              <span className="hidden md:inline">Focus</span>
+            )}
           </Button>
-        </div>
-
-        {/* Full Docked Focus Margin body (always visible on desktop >= lg; collapsible on mobile) */}
-        <div className={`${mobileExpanded ? "block border-b border-border bg-muted px-5 py-5" : "hidden"} lg:block lg:border-b-0 lg:bg-transparent lg:p-0`}>
-          <div className="flex items-center justify-between pb-3">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                Focus Margin
-              </span>
-              <span className="tabular-nums text-[11px] text-muted-foreground">
-                · {PHASE_SESSION_LABEL[phase]}
-              </span>
+        }
+      >
+        <header className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-3">
+          <div className="flex items-center gap-2">
+            <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-primary/15 text-primary">
+              <Clock className="h-3.5 w-3.5" />
             </div>
-            <div className="flex items-center gap-1">
-              <span className="tabular-nums text-[11px] font-medium text-muted-foreground">
-                {cycleInCycle} / {totalPoints} done
+            <div className="flex items-baseline gap-1.5">
+              <AppPopoverTitle className="text-sm font-semibold tracking-tight text-foreground">
+                Focus
+              </AppPopoverTitle>
+              <span className="text-xs text-muted-foreground">
+                {PHASE_SESSION_LABEL[phase]}
               </span>
-              <button
-                type="button"
-                onClick={() => setSettingsOpen((v) => !v)}
-                aria-label="Toggle focus timer settings"
-                aria-pressed={settingsOpen}
-                title="Timer settings"
-                className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
-                  settingsOpen
-                    ? "bg-foreground/10 text-foreground"
-                    : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
-                }`}
-              >
-                <Settings className="h-3.5 w-3.5" />
-              </button>
             </div>
           </div>
+          <div className="flex items-center gap-0.5">
+            <div className="mr-1 flex items-center justify-end text-xs font-medium tabular-nums text-muted-foreground">
+              {cycleInCycle} / {totalPoints} done
+            </div>
+            <button
+              type="button"
+              onClick={scrollToSettings}
+              className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title="Timer settings"
+              aria-label="Scroll to timer settings"
+            >
+              <Settings className="h-3.5 w-3.5" />
+            </button>
+            <AppPopoverClose
+              aria-label="Close focus timer"
+              className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </AppPopoverClose>
+          </div>
+        </header>
 
+        <div className="min-h-0 flex-1 overflow-y-auto">
           {focusedNoteLabel && (
-            <div className="mb-3 flex items-center gap-2 rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1.5 text-xs">
+            <div className="mx-4 mt-3 flex items-center gap-2 rounded-lg border border-primary/25 bg-primary/10 px-3 py-2 text-xs">
               <Link2 className="h-3.5 w-3.5 shrink-0 text-primary" />
               <span className="min-w-0 flex-1 truncate font-medium text-foreground">
                 {focusedNoteLabel}
@@ -1288,8 +1288,96 @@ export function PomodoroTimer({
             </div>
           )}
 
-          {settingsOpen ? (
-            <div ref={settingsRef} className="space-y-3 border-t border-border/70 pt-3">
+          {/* 1. Living Koi Water Vessel */}
+          <div className="flex flex-col items-center px-6 pt-3 pb-1">
+            <ClimbTimer
+              secondsLeft={secondsLeft}
+              duration={duration}
+              phase={phase}
+              running={running}
+              pomodoroProgress={pomodoroProgress}
+              completedPoints={ascent}
+              totalPoints={totalPoints}
+            />
+          </div>
+
+          {/* 2. Primary Start / Pause Control */}
+          <div className="flex flex-col items-center px-6 pt-2 pb-3">
+            <motion.button
+              type="button"
+              onClick={start}
+              title={running ? "Pause" : "Start"}
+              aria-label={running ? "Pause focus timer" : "Start focus timer"}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              transition={{ type: "spring", stiffness: 500, damping: 28 }}
+              className="flex h-11 w-full max-w-[15rem] items-center justify-center overflow-hidden rounded-full bg-primary text-sm font-semibold text-primary-foreground shadow-sm"
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={running ? "running" : "idle"}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.16, ease: "easeOut" }}
+                  className="flex items-center justify-center gap-2"
+                >
+                  {running ? (
+                    <Pause className="h-4 w-4 fill-current" />
+                  ) : (
+                    <Play className="h-4 w-4 fill-current" />
+                  )}
+                  {running ? "Pause" : "Start"}
+                </motion.span>
+              </AnimatePresence>
+            </motion.button>
+
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2.5 text-xs text-muted-foreground">
+              <SessionIndicator
+                count={cycleInCycle}
+                total={totalPoints}
+                onDecrease={() => handleTotalPointsChange(totalPoints - 1)}
+                onIncrease={() => handleTotalPointsChange(totalPoints + 1)}
+              />
+              <span className="tabular-nums whitespace-nowrap">
+                {cycleInCycle} / {totalPoints} in cycle
+              </span>
+            </div>
+          </div>
+
+          {/* 3. Compact secondary actions */}
+          <div className="border-t border-border/60 px-4 py-2">
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              {phase === "focus" && pomodoroProgress > 0 && (
+                <SecondaryButton
+                  onClick={recordPartialFocus}
+                  icon={<Save className="h-3.5 w-3.5" />}
+                  label="Save partial"
+                />
+              )}
+              <SecondaryButton
+                onClick={handleResetClick}
+                icon={<RotateCcw className="h-3.5 w-3.5" />}
+                label={confirmAction === "reset" ? "Confirm reset?" : "Reset"}
+                danger={confirmAction === "reset"}
+              />
+              <span className="mx-0.5 h-1 w-1 rounded-full bg-border" aria-hidden="true" />
+              <SecondaryButton
+                onClick={handleSkipClick}
+                icon={<SkipForward className="h-3.5 w-3.5" />}
+                label={confirmAction === "skip" ? "Confirm skip?" : "Skip"}
+                danger={confirmAction === "skip"}
+              />
+            </div>
+          </div>
+
+          <footer ref={settingsRef} className="border-t border-border/60 bg-background/40 px-5 py-5">
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <Settings className="h-3.5 w-3.5" />
+                Settings
+              </div>
+
               <div className="divide-y divide-border/50">
                 <DurationSetting
                   label="Focus"
@@ -1326,10 +1414,10 @@ export function PomodoroTimer({
                 />
               </div>
 
-              <div className="divide-y divide-border/50 border-t border-border/50">
+              <div className="divide-y divide-border/50">
                 <ToggleRow
-                  title="Auto-start next"
-                  description="Begin next phase automatically"
+                  title="Auto-start next session"
+                  description="Begin the next phase automatically"
                   checked={autoStart}
                   onChange={setAutoStart}
                 />
@@ -1340,107 +1428,30 @@ export function PomodoroTimer({
                   onChange={setSound}
                 />
                 <ProgressPointsSetting value={totalPoints} onChange={handleTotalPointsChange} />
-              </div>
-
-              <div className="flex items-center justify-between pt-1">
-                <SecondaryButton
-                  onClick={handleResetPointsClick}
-                  icon={<RotateCcw className="h-3.5 w-3.5" />}
-                  label={confirmAction === "reset-points" ? "Confirm reset?" : "Reset cycle"}
-                  danger={confirmAction === "reset-points"}
-                />
-                <Button variant="outline" size="sm" onClick={() => setSettingsOpen(false)} className="h-8 text-xs">
-                  Done
-                </Button>
+                <div className="flex justify-end py-2">
+                  <SecondaryButton
+                    onClick={handleResetPointsClick}
+                    icon={<RotateCcw className="h-3.5 w-3.5" />}
+                    label={confirmAction === "reset-points" ? "Confirm reset cycle?" : "Reset cycle"}
+                    danger={confirmAction === "reset-points"}
+                  />
+                </div>
               </div>
 
               {notifPermission === "default" ? (
                 <button
                   type="button"
                   onClick={requestNotification}
-                  className="flex min-h-9 w-full items-center justify-between rounded-md border border-border px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-background/60"
+                  className="flex min-h-10 w-full items-center justify-between rounded-lg border border-border px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-muted"
                 >
                   Enable browser notifications
                   <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
                 </button>
               ) : null}
             </div>
-          ) : (
-            <>
-              {/* 1. Living Koi Water Vessel */}
-              <div className="flex flex-col items-center py-2">
-                <ClimbTimer
-                  secondsLeft={secondsLeft}
-                  duration={duration}
-                  phase={phase}
-                  running={running}
-                  pomodoroProgress={pomodoroProgress}
-                  completedPoints={ascent}
-                  totalPoints={totalPoints}
-                />
-              </div>
-
-              {/* 2. Primary Sumi Action */}
-              <div className="mt-3 flex flex-col items-center">
-                <motion.button
-                  type="button"
-                  onClick={start}
-                  title={running ? "Pause" : "Start"}
-                  aria-label={running ? "Pause focus timer" : "Start focus timer"}
-                  whileTap={{ scale: 0.98 }}
-                  transition={{ type: "spring", stiffness: 500, damping: 28 }}
-                  className="flex h-10 w-full items-center justify-center rounded-md bg-foreground text-sm font-medium text-background transition-colors hover:bg-foreground/90"
-                >
-                  <span className="flex items-center justify-center gap-2">
-                    {running ? (
-                      <Pause className="h-3.5 w-3.5 fill-current" />
-                    ) : (
-                      <Play className="h-3.5 w-3.5 fill-current" />
-                    )}
-                    {running ? "Pause focus" : "Start focus"}
-                  </span>
-                </motion.button>
-
-                <div className="mt-3 flex w-full items-center justify-between gap-2 text-xs text-muted-foreground">
-                  <SessionIndicator
-                    count={cycleInCycle}
-                    total={totalPoints}
-                    onDecrease={() => handleTotalPointsChange(totalPoints - 1)}
-                    onIncrease={() => handleTotalPointsChange(totalPoints + 1)}
-                  />
-                  <span className="tabular-nums whitespace-nowrap text-[11px]">
-                    {cycleInCycle} / {totalPoints} cycle
-                  </span>
-                </div>
-              </div>
-
-              {/* 3. Secondary actions */}
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-1 border-t border-border/60 pt-2.5">
-                {phase === "focus" && pomodoroProgress > 0 && (
-                  <SecondaryButton
-                    onClick={recordPartialFocus}
-                    icon={<Save className="h-3.5 w-3.5" />}
-                    label="Save partial"
-                  />
-                )}
-                <SecondaryButton
-                  onClick={handleResetClick}
-                  icon={<RotateCcw className="h-3.5 w-3.5" />}
-                  label={confirmAction === "reset" ? "Confirm?" : "Reset"}
-                  danger={confirmAction === "reset"}
-                />
-                <span className="mx-0.5 h-1 w-1 rounded-full bg-border" aria-hidden="true" />
-                <SecondaryButton
-                  onClick={handleSkipClick}
-                  icon={<SkipForward className="h-3.5 w-3.5" />}
-                  label={confirmAction === "skip" ? "Confirm?" : "Skip"}
-                  danger={confirmAction === "skip"}
-                />
-              </div>
-            </>
-          )}
+          </footer>
         </div>
-      </div>
+      </AppPopover>
 
       <AppDialog
         open={notePickerOpen}

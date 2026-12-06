@@ -34,7 +34,7 @@
 }
 
 :root {
-  --radius: 0.375rem;
+  --radius: 0.625rem;
   --background: #f2f5f8;
   --foreground: #1a2430;
   --primary: #2f6f8f;
@@ -74,7 +74,7 @@
   --border: rgba(216, 222, 233, 0.13);
   --input: rgba(216, 222, 233, 0.22);
   --ring: #88c0d0;
-  --destructive: #d4656e;
+  --destructive: #e88682;
   --destructive-foreground: #171d26;
   --accent: #313b4b;
   --accent-foreground: #eceff4;

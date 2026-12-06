@@ -91,27 +91,25 @@ export function LoginPage({
       </div>
 
       <div className="w-full max-w-sm">
-        <div className="mb-6 flex items-center justify-between border-b-2 border-foreground pb-3.5">
-          <div className="flex items-center gap-2.5">
-            <AppIcon className="h-9 w-9" />
-            <div>
-              <h1 className="text-xl font-semibold tracking-tight text-foreground">Flux</h1>
-              <p className="text-xs text-muted-foreground">Studio ledger &amp; focus vessel</p>
-            </div>
+        <div className="mb-6 flex items-center justify-center gap-3 text-center">
+          <AppIcon className="h-9 w-9" />
+          <div className="text-left">
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">Flux</h1>
+            <p className="text-xs text-muted-foreground">Calm notes &amp; focus workspace</p>
           </div>
         </div>
 
-        <div className="rounded-md border border-border bg-card p-6">
-          <div role="tablist" aria-label="Authentication mode" className="mb-5 flex gap-5 border-b border-border">
+        <div className="rounded-xl border border-border bg-card p-6 shadow-xs">
+          <div role="tablist" aria-label="Authentication mode" className="mb-5 flex gap-1 rounded-lg bg-secondary p-1">
             <button
               type="button"
               role="tab"
               aria-selected={mode === "login"}
               onClick={() => switchMode("login")}
-              className={`min-h-9 border-b-2 pb-2 text-xs font-semibold transition-colors ${
+              className={`min-h-8 flex-1 rounded-md text-xs font-semibold transition-colors ${
                 mode === "login"
-                  ? "border-primary text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
             >
               Sign in
@@ -121,10 +119,10 @@ export function LoginPage({
               role="tab"
               aria-selected={mode === "register"}
               onClick={() => switchMode("register")}
-              className={`min-h-9 border-b-2 pb-2 text-xs font-semibold transition-colors ${
+              className={`min-h-8 flex-1 rounded-md text-xs font-semibold transition-colors ${
                 mode === "register"
-                  ? "border-primary text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
             >
               Register
@@ -203,10 +201,10 @@ export function LoginPage({
 
             <Button
               type="submit"
-              className="h-10 w-full rounded-md bg-foreground text-background hover:bg-foreground/90"
+              className="h-10 w-full rounded-lg bg-foreground text-background hover:bg-foreground/90"
               disabled={submitDisabled}
             >
-              {busy ? "Please wait..." : mode === "login" ? "Open ledger" : "Create account"}
+              {busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}
             </Button>
           </form>
 
