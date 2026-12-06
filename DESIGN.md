@@ -1,5 +1,5 @@
 ---
-name: Flux — Category Standard (Nord Fjord & Frost)
+name: Kousha — Category Standard (Nord Fjord & Frost)
 description: Clean top-bar notes and focus workspace with a centered card composer, 3-column rounded card grid, and header Focus popover housing the PixiJS koi water vessel, styled in Nord Fjord & Frost light mode and Polar Night dark mode.
 colors:
   fjord-paper: "#f2f5f8"
@@ -63,16 +63,16 @@ components:
     height: "56px"
 ---
 
-# Design System: Flux — Category Standard (Nord Fjord & Frost)
+# Design System: Kousha — Category Standard (Nord Fjord & Frost)
 
 ## Overview
 
 **Creative North Star: "Category Standard in Nord Fjord & Frost"**
 
-Flux pairs a familiar, calm top-bar layout—elevated rounded card composer, segmented `Grid · List · Board` switcher, and 3-column rounded cards—with the crisp **Nord Fjord & Frost** light palette (`#f2f5f8` ice-paper, `#f8fafc` cards, `#1a2430` Polar Night ink, `#2f6f8f` glacial accent) and **Polar Night** dark palette (`#1d232d` slate, `#242b36` elevated cards, `#eceff4` snow ink, `#88c0d0` frost). The PixiJS water vessel with peaceful upright side-profile koi opens cleanly from the top-bar **Focus** popover (and shows the live countdown in the header while running).
+Kousha pairs a familiar, calm top-bar layout—elevated rounded card composer, segmented `Grid · List · Board` switcher, and 3-column rounded cards—with the crisp **Nord Fjord & Frost** light palette (`#f2f5f8` ice-paper, `#f8fafc` cards, `#1a2430` Polar Night ink, `#2f6f8f` glacial accent) and **Polar Night** dark palette (`#1d232d` slate, `#242b36` elevated cards, `#eceff4` snow ink, `#88c0d0` frost). The PixiJS water vessel with peaceful upright side-profile koi opens cleanly from the top-bar **Focus** popover (and shows the live countdown in the header while running).
 
 **Key Characteristics:**
-- **Single-Column Top-Bar Shell:** Sticky `h-14` header (`bg-card/95 border-b border-border`) holding `Flux`, `Focus` popover, `Sound`, `Stats`, `Reminders`, `Trash`, and `Account` menu over a centered `max-w-6xl` workspace.
+- **Single-Column Top-Bar Shell:** Sticky `h-14` header (`bg-card/95 border-b border-border`) holding `Kousha`, `Focus` popover, `Sound`, `Stats`, `Reminders`, `Trash`, and `Account` menu over a centered `max-w-6xl` workspace.
 - **3-Column Rounded Card Grid (Default `Grid` View):** Crisp `rounded-xl` cards (`bg-card border border-border shadow-xs`) with inline Markdown prose, `#tags`, priority badges, due countdowns, logged focus duration, and quiet hover actions—plus `List` and `Board` views.
 - **Tactile Koi Focus Popover:** Clicking `Focus` in the top bar (or the timer button on any note card) opens the `@base-ui/react` Focus popover with the live PixiJS koi vessel, linked-note strip, `Start`/`Pause` pill, cycle progress, and settings.
 - **Accessible `@base-ui/react` Overlays:** `Dialog`, `Popover`, and `Menu` primitives with `Escape` and click-outside dismissal, mutual exclusion, and WCAG AA contrast across both themes.

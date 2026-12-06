@@ -94,7 +94,7 @@ export function LoginPage({
         <div className="mb-6 flex items-center justify-center gap-3 text-center">
           <AppIcon className="h-9 w-9" />
           <div className="text-left">
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">Flux</h1>
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">Kousha</h1>
             <p className="text-xs text-muted-foreground">Calm notes &amp; focus workspace</p>
           </div>
         </div>

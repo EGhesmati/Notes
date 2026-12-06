@@ -16,7 +16,7 @@ Help users capture actionable notes, run structured focus sessions linked direct
 
 ## Positioning
 
-Unlike standalone note apps or generic Pomodoro timers, Flux pairs note management directly with a calm focus-vessel ritual (Pomodoro timer with PixiJS water vessel and built-in ambient sound) backed by full offline `localStorage` fallback alongside PostgreSQL sync.
+Unlike standalone note apps or generic Pomodoro timers, Kousha pairs note management directly with a calm focus-vessel ritual (Pomodoro timer with PixiJS water vessel and built-in ambient sound) backed by full offline `localStorage` fallback alongside PostgreSQL sync.
 
 ## Operating Context
 

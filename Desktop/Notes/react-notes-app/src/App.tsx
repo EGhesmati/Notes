@@ -290,7 +290,7 @@ function AppShell({
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6">
           <div className="flex min-w-0 shrink-0 items-center gap-2">
             <AppIcon className="h-6 w-6 shrink-0" />
-            <h1 className="text-base font-semibold tracking-tight text-foreground">Flux</h1>
+            <h1 className="text-base font-semibold tracking-tight text-foreground">Kousha</h1>
             {isOffline ? (
               <span
                 className="hidden sm:inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
@@ -758,7 +758,7 @@ function AppShell({
 
       <ConfirmModal
         open={showSignOut}
-        title="Sign out of Flux?"
+        title="Sign out of Kousha?"
         description={
           isOffline
             ? "Your local notes and focus stats will stay saved on this device."

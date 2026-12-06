@@ -1137,7 +1137,7 @@ export function PomodoroTimer({
     const originalTitle = document.title;
     if (running) {
       const phaseLabel = PHASE_SESSION_LABEL[phase];
-      document.title = `${formatTime(secondsLeft)} · ${phaseLabel} · Flux`;
+      document.title = `${formatTime(secondsLeft)} · ${phaseLabel} · Kousha`;
     }
     return () => {
       document.title = originalTitle;
