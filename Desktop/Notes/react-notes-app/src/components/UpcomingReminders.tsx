@@ -127,7 +127,7 @@ export function UpcomingReminders({
               <span
                 className={`tabular-nums absolute right-0.5 top-0.5 sm:-right-0.5 sm:-top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none ${
                   urgentCount > 0
-                    ? "bg-amber-500 text-white"
+                    ? "bg-destructive text-destructive-foreground"
                     : "bg-primary text-primary-foreground"
                 }`}
               >
@@ -271,7 +271,7 @@ export function UpcomingReminders({
           <div className="max-h-[min(calc(100svh-12rem),26rem)] overflow-y-auto p-4">
             {/* Compact browser alert prompt */}
             {notifPermission === "default" && (
-              <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/60 px-3 py-2.5">
+              <div className="mb-3 flex items-center justify-between gap-2 rounded-md border border-border bg-muted/60 px-3 py-2.5">
                 <span className="text-xs text-muted-foreground">
                   Get desktop alerts {settings.daysBefore}d &amp; {settings.hoursBefore}h before due times
                 </span>
@@ -299,7 +299,7 @@ export function UpcomingReminders({
                 {soonList.length > 0 && (
                   <div className="space-y-2">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                      <Clock className="h-3.5 w-3.5 text-amber-500" />
+                      <Clock className="h-3.5 w-3.5 text-destructive" />
                       <span>Due soon &amp; overdue</span>
                     </div>
                     <div className="space-y-2">{soonList.map(renderRow)}</div>
@@ -338,7 +338,7 @@ export function UpcomingReminders({
         createPortal(
           <div
             aria-live="polite"
-            className="fixed bottom-4 right-4 z-[85] flex w-[min(calc(100vw-2rem),22rem)] flex-col gap-2"
+            className="fixed bottom-4 left-4 z-[85] flex w-[min(calc(100vw-2rem),22rem)] flex-col gap-2"
           >
             {toasts.map((toast) => (
               <div

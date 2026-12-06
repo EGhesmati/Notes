@@ -48,10 +48,22 @@ export function noteColor(color?: string): NoteColor {
   return NOTE_COLORS[7]; // orange default
 }
 
-export const PRIORITY_BADGE: Record<Priority, { label: string; className: string }> = {
-  low:    { label: "Low",    className: "bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300" },
-  medium: { label: "Medium", className: "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300" },
-  high:   { label: "High",   className: "bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300" },
+export const PRIORITY_BADGE: Record<Priority, { label: string; className: string; inkClass: string }> = {
+  low: {
+    label: "Low",
+    className: "bg-[#2f6f8f]/12 text-[#235670] dark:bg-[#88c0d0]/16 dark:text-[#9bd0df]",
+    inkClass: "text-[#2f6f8f] dark:text-[#88c0d0]",
+  },
+  medium: {
+    label: "Medium",
+    className: "bg-[#9e7023]/12 text-[#7d5717] dark:bg-[#ebcb8b]/16 dark:text-[#f0d6a1]",
+    inkClass: "text-[#825915] dark:text-[#ebcb8b]",
+  },
+  high: {
+    label: "High",
+    className: "bg-[#c4554d]/14 text-[#a33d36] dark:bg-[#e07b72]/18 dark:text-[#f09b94]",
+    inkClass: "text-[#b53e37] dark:text-[#e07b72]",
+  },
 };
 
 export interface AppStats {

@@ -1,26 +1,24 @@
 ---
-name: Flux — Calm Nord Focus Studio
-description: Crisp Nord-toned dark mode and clean slate light mode with Geist Variable typography, separated tonal surfaces, standardized Base UI overlays, and the tactile PixiJS water-vessel focus ritual.
+name: Flux — Studio Margin Ledger (Nord Fjord & Frost)
+description: Borderless ruled Studio Margin Ledger beside a permanent right-edge Focus Margin holding the PixiJS koi water vessel, styled in crisp Nord Fjord & Frost light mode and Polar Night dark mode.
 colors:
-  slate-canvas: "#f5f7fa"
-  ink-midnight: "#0f1724"
-  ink-primary: "#1a2433"
-  pure-paper: "#ffffff"
-  mist-surface: "#eaeff5"
-  slate-muted: "#525d6d"
-  ice-tint: "#e6eef8"
-  signal-red: "#dc2626"
-  nord-polar-night: "#2b303b"
-  nord-well: "#242933"
-  nord-elevated: "#353c49"
-  nord-popover: "#3b4252"
-  nord-slate: "#3e4654"
+  fjord-paper: "#f2f5f8"
+  fjord-margin: "#e3ebf1"
+  fjord-card: "#f8fafc"
+  polar-ink: "#1a2430"
+  fjord-slate: "#506070"
+  glacial-blue: "#2f6f8f"
+  aurora-coral: "#b53e37"
+  aurora-amber: "#825915"
+  polar-night: "#1d232d"
+  polar-margin: "#161b23"
+  polar-elevated: "#242b36"
+  polar-popover: "#2a3240"
   nord-snow: "#eceff4"
-  nord-frost-muted: "#c4cddb"
-  nord-frost-cyan: "#88c0d0"
-  nord-frost-blue: "#81a1c1"
-  nord-deep-blue: "#5e81ac"
-  nord-aurora-red: "#c94a57"
+  nord-muted: "#a7b4c6"
+  nord-frost: "#88c0d0"
+  koi-terracotta: "#d98a6c"
+  koi-amber: "#e6b87a"
 typography:
   headline:
     fontFamily: "'Geist Variable', sans-serif"
@@ -29,114 +27,83 @@ typography:
     letterSpacing: "-0.02em"
   body:
     fontFamily: "'Geist Variable', sans-serif"
-    fontSize: "0.875rem"
+    fontSize: "0.90625rem"
     fontWeight: 400
     lineHeight: 1.6
     letterSpacing: "0em"
   label:
     fontFamily: "'Geist Variable', sans-serif"
     fontSize: "0.75rem"
-    fontWeight: 500
+    fontWeight: 600
     lineHeight: 1.4
-    letterSpacing: "0em"
+    letterSpacing: "0.08em"
 rounded:
-  sm: "calc(0.5rem - 2px)"
-  md: "0.5rem"
-  lg: "calc(0.5rem + 2px)"
-  xl: "calc(0.5rem + 4px)"
+  sm: "4px"
+  md: "6px"
+  lg: "8px"
+  xl: "10px"
   pill: "9999px"
 spacing:
-  card: "16px"
-  card-sm: "12px"
+  ledger-row: "16px"
+  margin-rail: "340px"
 components:
   button-primary:
-    backgroundColor: "{colors.ink-primary}"
-    textColor: "{colors.pure-paper}"
+    backgroundColor: "{colors.polar-ink}"
+    textColor: "{colors.fjord-paper}"
     rounded: "{rounded.md}"
     height: "36px"
     padding: "0 14px"
-  button-primary-dark:
-    backgroundColor: "{colors.nord-frost-cyan}"
-    textColor: "#1e232c"
-    rounded: "{rounded.md}"
-    height: "36px"
-    padding: "0 14px"
-  card-default:
-    backgroundColor: "{colors.pure-paper}"
-    textColor: "{colors.ink-midnight}"
-    rounded: "{rounded.xl}"
-    padding: "16px"
-  input-default:
-    backgroundColor: "rgba(245, 247, 250, 0.7)"
-    textColor: "{colors.ink-midnight}"
-    rounded: "{rounded.md}"
-    height: "36px"
-    padding: "6px 12px"
-  badge-default:
-    backgroundColor: "{colors.ink-primary}"
-    textColor: "{colors.pure-paper}"
-    rounded: "{rounded.pill}"
-    height: "20px"
-    padding: "2px 8px"
+  ledger-row:
+    backgroundColor: "transparent"
+    borderBottom: "1px solid rgba(26, 36, 48, 0.12)"
+    padding: "16px 0"
+  focus-margin:
+    backgroundColor: "{colors.fjord-margin}"
+    borderLeft: "1px solid rgba(26, 36, 48, 0.12)"
+    width: "340px"
 ---
 
-# Design System: Flux — Calm Nord Focus Studio
+# Design System: Flux — Studio Margin Ledger (Nord Fjord & Frost)
 
 ## Overview
 
-**Creative North Star: "Calm Nord Focus Studio"**
+**Creative North Star: "Studio Margin Ledger in Nord Fjord & Frost"**
 
-Flux pairs distraction-free utility in light mode with a Nord polar-night dark mode (`#2b303b` ground / `#88c0d0` frost-cyan accent). The signature product ritual is the **Focus Flow water vessel** (`ClimbTimer` + `PixiWater`), echoed in the circular Nord water-vessel `AppIcon`. Every surface uses distinct tonal steps so inputs, sliders, popovers, and nested controls remain legible without heavy drop shadows or neon gradients.
+Flux pairs a borderless, hairline-ruled note ledger on cool ice-paper (`#f2f5f8`) with a permanently docked right-edge **Focus Margin** (`#e3ebf1`) holding the living PixiJS water vessel and upright side-profile koi (`#d98a6c`, `#e6b87a`). By keeping the architectural workspace cool and quiet (glacial blue `#2f6f8f` in light mode, Nord frost `#88c0d0` in Polar Night dark mode), the warm terracotta and amber koi become the unmistakable focal centerpiece of the studio.
 
 **Key Characteristics:**
-- Dual-theme polarity synced across authentication (`LoginPage`) and workspace (`AppShell`) via root `useTheme()`.
-- Clean `Geist Variable` sans-serif typography with tight heading tracking (`-0.02em`), generous body line-height (`1.6`), and `tabular-nums` on timers, badges, and counts.
-- Distinct surface hierarchy: recessed wells (`--muted`), canvas (`--background`), elevated cards (`--card`), and floating overlays (`--popover`), plus visible `--input` border contrast in both themes.
-- Built on `@base-ui/react` primitives (`Button`, `Input`, `Dialog`, `Popover`, `Menu`) and Tailwind CSS v4.
+- **Asymmetric Two-Field Desk:** `1fr` borderless ruled ledger sheet (`max-w-4xl`) anchored by a `2px` masthead rule on the left, paired with a sticky `340px–360px` tinted **Focus Margin** on the right (collapsing to a compact top Focus Strip on mobile `<1024px`).
+- **Editorial Ledger Rows (Default View):** Zero white rounded SaaS cards—notes flow across `1px` hairline dividers with fixed-margin priority ink (`HIGH` / `MEDIUM` / `LOW`), comfortable `65ch` Markdown prose, and right-aligned tabular deadlines and logged focus time. `Cards` and `Board` views remain available via underlined editorial tabs.
+- **Tactile Koi Focus Ritual:** The PixiJS water vessel with peaceful, always-upright side-profile koi lives permanently in the Focus Margin, paired directly with linked notes, upcoming deadlines, ambient sound, and today's focus progress.
+- **Accessible `@base-ui/react` Overlays:** `Dialog`, `Popover`, and `Menu` primitives with `Escape` and click-outside dismissal, mutual exclusion, and WCAG AA contrast across both themes.
 
 ## Colors
 
-### Light Mode
-- **Primary / Ink:** `#1a2433` (`--primary`), `#0f1724` (`--foreground`) with `#ffffff` (`--primary-foreground`)
-- **Canvas & Surfaces:** `#f5f7fa` (`--background`), `#ffffff` (`--card`, `--popover`), `#eaeff5` (`--muted`), `#eef2f6` (`--secondary`)
-- **Muted Text:** `#525d6d` (`--muted-foreground`, WCAG AA ≥ 5.7:1 on white/slate)
-- **Accent:** `#e6eef8` (`--accent`)
-- **Destructive:** `#dc2626` (`--destructive`) with `#ffffff` (`--destructive-foreground`)
-- **Borders & Inputs:** `rgba(15, 23, 36, 0.10)` (`--border`), `rgba(15, 23, 36, 0.20)` (`--input`), `rgba(26, 36, 51, 0.32)` (`--ring`)
+### Light Mode (Fjord Frost)
+- **Canvas & Surfaces:** `#f2f5f8` (`--background`), `#e3ebf1` (`--muted` Focus Margin), `#f8fafc` (`--card`), `#fbfdff` (`--popover`), `#e8eff4` (`--secondary`)
+- **Ink:** `#1a2430` (`--foreground`), `#506070` (`--muted-foreground`)
+- **Primary Accent:** `#2f6f8f` (`--primary`) with `#f8fbfd` (`--primary-foreground`)
+- **Semantic Priority & State Ink:** High/Overdue `#b53e37`, Medium `#825915`, Low/Today `#2f6f8f`, Destructive `#b53e37`
+- **Rules & Inputs:** `rgba(26, 36, 48, 0.12)` (`--border`), `rgba(26, 36, 48, 0.22)` (`--input`), `rgba(47, 111, 143, 0.36)` (`--ring`)
 
-### Dark Mode (Nord Polar Night)
-- **Primary:** `#88c0d0` (`--primary`, `--ring`) with `#1e232c` (`--primary-foreground`)
-- **Canvas & Surfaces:** `#242933` (`--muted` recessed well), `#2b303b` (`--background`), `#353c49` (`--card`), `#3b4252` (`--popover`), `#3e4654` (`--secondary`), `#434c5e` (`--accent`)
-- **Text:** `#eceff4` (`--foreground`, `--card-foreground`), `#c4cddb` (`--muted-foreground`)
-- **Destructive:** `#c94a57` (`--destructive`) with `#ffffff` (`--destructive-foreground`)
-- **Borders & Inputs:** `rgba(216, 222, 233, 0.14)` (`--border`), `rgba(216, 222, 233, 0.24)` (`--input`)
-- **Chart / Focus Breakdown Palette:** `#88c0d0`, `#81a1c1`, `#5e81ac`, `#a3be8c`, `#ebcb8b`
+### Dark Mode (Polar Night)
+- **Canvas & Surfaces:** `#1d232d` (`--background`), `#161b23` (`--muted` Focus Margin), `#242b36` (`--card`), `#2a3240` (`--popover`), `#28303d` (`--secondary`)
+- **Ink:** `#eceff4` (`--foreground`), `#a7b4c6` (`--muted-foreground`)
+- **Primary Accent:** `#88c0d0` (`--primary`, `--ring`) with `#171d26` (`--primary-foreground`)
+- **Semantic Priority & State Ink:** High/Overdue `#e07b72`, Medium `#ebcb8b`, Low/Today `#88c0d0`, Destructive `#d4656e`
+- **Rules & Inputs:** `rgba(216, 222, 233, 0.13)` (`--border`), `rgba(216, 222, 233, 0.22)` (`--input`)
+
+### Focus Vessel & Koi Palette
+- **Water Shader:** Nord frost `#88c0d0` crest fading to `#476e91` depth.
+- **Side-Profile Koi:** Warm terracotta `#d98a6c`, gilded amber `#e6b87a`, peach-coral `#e39b7e`, and deep coral `#c87f68` with cream bellies (`#f7e3d4` / `#faf0dc`).
 
 ## Typography
 
-- **Primary Font Stack:** `'Geist Variable', ui-sans-serif, system-ui, sans-serif` loaded via `@fontsource-variable/geist`.
-- **Headings (`h1`–`h4`):** `line-height: 1.25`, `letter-spacing: -0.02em`.
-- **Body & Notes:** `0.875rem` (`text-sm`), `line-height: 1.6`, multi-line Markdown rendered via `src/lib/markdown.tsx`.
-- **Controls & Metadata:** `0.875rem` (`text-sm`) for primary inputs/buttons; `0.75rem` (`text-xs`) for secondary actions and metadata; `tabular-nums` for countdowns, counts, and analytics.
-
-## Layout & Interaction
-
-- **Header:** Brand mark + offline status badge on the left; primary Focus studio controls (`Focus` with live countdown when running, `Sound`, `Stats`, `Trash`) and a single consolidated Account/Preferences `Menu` on the right.
-- **Progressive Note Composer:** Auto-resizing multi-line `AutoTextarea` that expands metadata controls (`Priority`, `Due`, `Tags`) on focus or input; supports `#hashtag` extraction, `Shift+Enter` newlines, and `Ctrl/⌘+Enter` save.
-- **Card Ergonomics:** Clean header rows without raw numeric IDs; inline `Pin` indicator beside due-date urgency badges; keyboard-accessible actions (`group-focus-within:opacity-100`) including direct `"Focus on this note"` launch.
-- **Touch & Keyboard Standards:** ≥40–44px mobile touch targets on primary controls, global shortcuts (`/` search, `n` new note), and `Escape` + click-outside dismissal on all dialogs and popovers.
-
-## Components
-
-- **Button (`src/components/ui/button.tsx`):** `@base-ui/react/button` with `default`, `outline`, `secondary`, `ghost`, `destructive`, and `link` variants.
-- **Input (`src/components/ui/input.tsx`) & AutoTextarea (`src/components/ui/textarea.tsx`):** Visible `--input` borders in both themes, AA-contrast placeholders, and auto-growing height for multi-line Markdown notes.
-- **AppDialog (`src/components/ui/dialog.tsx`):** `@base-ui/react/dialog` wrapper providing `role="dialog"`, focus trap, backdrop click, and `Escape` dismissal for Account, Trash, Sign Out, Users, Ambient Sound, Note Picker, and Daily Goal Recap modals.
-- **AppPopover (`src/components/ui/popover.tsx`):** `@base-ui/react/popover` wrapper with mutual exclusion for `PomodoroTimer` and `PomodoroStats`.
-- **AppIcon (`src/components/AppIcon.tsx`):** Circular Nord Polar Night vessel (`#2b303b`) with frost-cyan water wave (`#88c0d0` → `#5e81ac`) and minimal note lines.
+- **Primary Font Stack:** `'Geist Variable', ui-sans-serif, system-ui, sans-serif` via `@fontsource-variable/geist`.
+- **Hierarchy:** `1.25rem` (`text-xl`) masthead wordmark, `0.90625rem` (`14.5px`) ledger prose (`max-w-[65ch]`, `leading-relaxed`), `0.625rem–0.6875rem` tracked uppercase margin labels (`tracking-[0.1em]`), and `tabular-nums` on every countdown, date, and focus duration.
 
 ## Do's and Don'ts
 
-- **Do** keep distinct tonal values for `--muted`, `--background`, `--card`, `--popover`, and `--input` across both themes.
-- **Do** use `AppDialog`, `AppPopover`, and `@base-ui/react/menu` for all overlays rather than raw fixed divs.
-- **Do** keep offline mode (`id: 0`) first-class across notes, trash, and focus-session note linking.
-- **Don't** introduce rainbow or indigo-violet gradients, heavy drop shadows, or hover-only actions without `focus-within`.
+- **Do** preserve the asymmetric two-field split (`1fr` ruled ledger + sticky tinted Focus Margin) and the `2px` masthead / `1px` ledger rule grammar.
+- **Do** keep the cool Nord Fjord & Frost shell calm so the warm terracotta/amber koi and urgent due-date ink carry the visual warmth.
+- **Don't** wrap default ledger notes back into uniform white rounded boxes or hide the focus vessel behind a header popup.

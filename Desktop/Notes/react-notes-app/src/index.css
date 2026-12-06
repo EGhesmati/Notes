@@ -34,49 +34,49 @@
 }
 
 :root {
-  --radius: 0.5rem;
-  --background: #f5f7fa;
-  --foreground: #0f1724;
-  --primary: #1a2433;
-  --primary-foreground: #ffffff;
-  --muted: #eaeff5;
-  --muted-foreground: #525d6d;
-  --card: #ffffff;
-  --card-foreground: #0f1724;
-  --popover: #ffffff;
-  --popover-foreground: #0f1724;
-  --secondary: #eef2f6;
-  --secondary-foreground: #475569;
-  --border: rgba(15, 23, 36, 0.1);
-  --input: rgba(15, 23, 36, 0.2);
-  --ring: rgba(26, 36, 51, 0.32);
-  --destructive: #dc2626;
+  --radius: 0.375rem;
+  --background: #f2f5f8;
+  --foreground: #1a2430;
+  --primary: #2f6f8f;
+  --primary-foreground: #f8fbfd;
+  --muted: #e3ebf1;
+  --muted-foreground: #506070;
+  --card: #f8fafc;
+  --card-foreground: #1a2430;
+  --popover: #fbfdff;
+  --popover-foreground: #1a2430;
+  --secondary: #e8eff4;
+  --secondary-foreground: #3c4c5c;
+  --border: rgba(26, 36, 48, 0.12);
+  --input: rgba(26, 36, 48, 0.22);
+  --ring: rgba(47, 111, 143, 0.36);
+  --destructive: #b53e37;
   --destructive-foreground: #ffffff;
-  --accent: #e6eef8;
-  --accent-foreground: #0f1724;
+  --accent: #dce6ef;
+  --accent-foreground: #1a2430;
   font-family: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
   color-scheme: light;
 }
 
 .dark {
-  --background: #2b303b;
+  --background: #1d232d;
   --foreground: #eceff4;
   --primary: #88c0d0;
-  --primary-foreground: #1e232c;
-  --muted: #242933;
-  --muted-foreground: #c4cddb;
-  --card: #353c49;
+  --primary-foreground: #171d26;
+  --muted: #161b23;
+  --muted-foreground: #a7b4c6;
+  --card: #242b36;
   --card-foreground: #eceff4;
-  --popover: #3b4252;
+  --popover: #2a3240;
   --popover-foreground: #eceff4;
-  --secondary: #3e4654;
-  --secondary-foreground: #d8dee9;
-  --border: rgba(216, 222, 233, 0.14);
-  --input: rgba(216, 222, 233, 0.24);
+  --secondary: #28303d;
+  --secondary-foreground: #cbd5e1;
+  --border: rgba(216, 222, 233, 0.13);
+  --input: rgba(216, 222, 233, 0.22);
   --ring: #88c0d0;
-  --destructive: #c94a57;
-  --destructive-foreground: #ffffff;
-  --accent: #434c5e;
+  --destructive: #d4656e;
+  --destructive-foreground: #171d26;
+  --accent: #313b4b;
   --accent-foreground: #eceff4;
   color-scheme: dark;
 }
@@ -92,7 +92,7 @@ body {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--primary) 24%, transparent);
+  background: color-mix(in srgb, var(--primary) 22%, transparent);
   color: var(--foreground);
 }
 
@@ -121,5 +121,8 @@ body {
   h4 {
     line-height: 1.25;
     letter-spacing: -0.02em;
+  }
+  a {
+    text-underline-offset: 0.25rem;
   }
 }
