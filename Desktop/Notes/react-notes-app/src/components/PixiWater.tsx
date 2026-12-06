@@ -6,16 +6,10 @@ import {
   Mesh,
   MeshGeometry,
   Shader,
-  Sprite,
   Texture,
   UniformGroup,
 } from "pixi.js";
 import type { Buffer } from "pixi.js";
-
-const FISH_PATH =
-  "M26.2 8 C26.2 5.2 21.6 3.3 17.2 3.3 C13 3.3 9.4 4.1 7.2 5.2 L7.2 4.2 C6 3.6 4.6 2.6 3 1.8 L0.8 3.4 C2 5 3.2 6.6 3.7 8 C3.2 9.4 2 11 0.8 12.6 L3 14.2 C4.6 13.4 6 12.4 7.2 11.8 L7.2 10.8 C9.4 11.9 13 12.7 17.2 12.7 C21.6 12.7 26.2 10.8 26.2 8 Z";
-const FISH_FIN_PATH =
-  "M13.2 3.4 C13.5 1.6 12.1 1 11.3 2.3 C10.9 2.9 10.7 3.5 10.8 4 Z";
 
 const SURFACE_SEGMENTS = 96;
 const TAU = Math.PI * 2;
@@ -52,40 +46,115 @@ uniform float uTime;
 
 void main() {
   float depth = clamp(vUv.y, 0.0, 1.0);
-  vec4 c = mix(uColorB, uColorA, pow(1.0 - depth, 0.9));
-  float crest = smoothstep(0.07, 0.0, depth);
-  c.rgb += vec3(0.52, 0.6, 0.78) * crest * 0.16;
-  float glint = smoothstep(0.6, 0.0, depth) * (0.5 + 0.5 * sin(vUv.x * 44.0 + uTime * 0.8));
-  c.a += glint * 0.03;
+  vec4 c = mix(uColorB, uColorA, pow(1.0 - depth, 0.88));
+  float crest = smoothstep(0.075, 0.0, depth);
+  c.rgb += vec3(0.68, 0.85, 0.92) * crest * 0.2;
+  float glint = smoothstep(0.55, 0.0, depth) * (0.5 + 0.5 * sin(vUv.x * 40.0 + uTime * 0.85));
+  c.a += glint * 0.032;
   gl_FragColor = vec4(c.rgb * c.a, c.a);
 }`;
 
+interface KoiPalette {
+  body: number;
+  highlight: number;
+  fin: number;
+  spot: number;
+  eye: number;
+}
+
 interface FishSpec {
-  zone: 0 | 1;
-  size: number;
-  frac: number;
+  lane: number; // initial horizontal offset -1..1
+  size: number; // relative length multiplier
+  frac: number; // depth fraction inside water column
   speed: number;
   phase: number;
   alpha: number;
   threshold: number;
-  tint: number;
+  palette: KoiPalette;
 }
 
 const FISH_SPECS: FishSpec[] = [
-  { zone: 0, size: 0.62, frac: 0.5, speed: 0.9, phase: 1.3, alpha: 0.5, threshold: 0.2, tint: 0xabc0da },
-  { zone: 1, size: 0.5, frac: 0.72, speed: 1.4, phase: 4.1, alpha: 0.34, threshold: 0.4, tint: 0x94a8c4 },
-  { zone: 0, size: 0.56, frac: 0.38, speed: 1.05, phase: 2.5, alpha: 0.42, threshold: 0.65, tint: 0xb2c6de },
-  { zone: 1, size: 0.46, frac: 0.84, speed: 1.7, phase: 0.4, alpha: 0.3, threshold: 0.9, tint: 0x8fa2bf },
+  {
+    // Foreground Kohaku koi — Nord Aurora terracotta + warm pearl highlight
+    lane: -0.28,
+    size: 0.86,
+    frac: 0.46,
+    speed: 0.78,
+    phase: 1.1,
+    alpha: 0.86,
+    threshold: 0.08,
+    palette: {
+      body: 0xd48367,
+      highlight: 0xf4dfd2,
+      fin: 0xe6a68c,
+      spot: 0xb85d45,
+      eye: 0x2b303b,
+    },
+  },
+  {
+    // Mid-depth gilded koi — warm Nord amber-gold
+    lane: 0.34,
+    size: 0.72,
+    frac: 0.68,
+    speed: 0.96,
+    phase: 3.7,
+    alpha: 0.72,
+    threshold: 0.25,
+    palette: {
+      body: 0xe2b174,
+      highlight: 0xf8ead2,
+      fin: 0xedc896,
+      spot: 0xc97b52,
+      eye: 0x2b303b,
+    },
+  },
+  {
+    // Upper-mid sunset koi — coral apricot
+    lane: -0.1,
+    size: 0.78,
+    frac: 0.34,
+    speed: 0.88,
+    phase: 2.3,
+    alpha: 0.78,
+    threshold: 0.5,
+    palette: {
+      body: 0xde9172,
+      highlight: 0xf7e4d8,
+      fin: 0xebb198,
+      spot: 0xc4694e,
+      eye: 0x2b303b,
+    },
+  },
+  {
+    // Deep submerged koi — soft smoked terracotta for atmospheric depth
+    lane: 0.18,
+    size: 0.64,
+    frac: 0.82,
+    speed: 1.12,
+    phase: 5.2,
+    alpha: 0.56,
+    threshold: 0.74,
+    palette: {
+      body: 0xbe745e,
+      highlight: 0xe0aa94,
+      fin: 0xd18e78,
+      spot: 0x995342,
+      eye: 0x2b303b,
+    },
+  },
 ];
 
 interface FishSim {
-  sprite: Sprite;
+  gfx: Graphics;
   spec: FishSpec;
-  dir: number;
   x: number;
-  xmin: number;
-  xmax: number;
-  speedPx: number;
+  y: number;
+  vx: number;
+  vy: number;
+  heading: number; // smoothed swimming angle in radians
+  swimPhase: number;
+  turnTargetDir: number; // +1 right, -1 left
+  baseSpeed: number;
 }
 
 interface Snap {
@@ -105,7 +174,6 @@ interface WaterSim {
   uniforms: UniformGroup;
   fishLayer: Container;
   fishes: FishSim[];
-  fishTex: Texture;
   w: number;
   h: number;
   R: number;
@@ -125,22 +193,6 @@ interface WaterSim {
 function smoothstep(a: number, b: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
-}
-
-function makeFishTexture(): Texture {
-  const scale = 4;
-  const canvas = document.createElement("canvas");
-  canvas.width = 28 * scale;
-  canvas.height = 16 * scale;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return Texture.EMPTY;
-  ctx.scale(scale, scale);
-  ctx.fillStyle = "#ffffff";
-  ctx.fill(new Path2D(FISH_PATH));
-  ctx.fill(new Path2D(FISH_FIN_PATH));
-  const tex = Texture.from(canvas);
-  tex.source.scaleMode = "linear";
-  return tex;
 }
 
 function surfaceYAt(s: WaterSim, x: number): number {
@@ -210,56 +262,280 @@ function applyCircleMask(s: WaterSim): void {
   s.circleMask.clear().circle(s.cx, s.cy, s.R).fill(0xffffff);
 }
 
-function placeFish(s: WaterSim): void {
-  const left = { min: 0.08, max: 0.42 };
-  const right = { min: 0.58, max: 0.92 };
-  for (const f of s.fishes) {
-    const zone = f.spec.zone === 0 ? left : right;
-    f.xmin = zone.min * s.w;
-    f.xmax = zone.max * s.w;
-    if (f.x < f.xmin || f.x > f.xmax) f.x = (f.xmin + f.xmax) * 0.5;
-    f.speedPx = f.spec.speed * s.w * 0.06;
+/**
+ * Draws a sleek, spine-articulated Japanese koi facing +X around origin (0, 0),
+ * with traveling sinusoidal body wave, translucent veil tail, and feathering pectoral fins.
+ */
+function drawKoi(
+  g: Graphics,
+  len: number,
+  swimPhase: number,
+  palette: KoiPalette,
+  reduced: boolean,
+): void {
+  g.clear();
+
+  // Spine segments from nose (t=0) to tail base (t=1)
+  const segCount = 7;
+  const halfLen = len * 0.42;
+  const spineX: number[] = [];
+  const spineY: number[] = [];
+  const widths: number[] = [];
+
+  // Elegant koi width profile (broad rounded shoulders, sleek tapering tail)
+  const profile = [0.02, 0.145, 0.185, 0.16, 0.115, 0.068, 0.032, 0.018];
+  const waveAmp = reduced ? 0 : len * 0.075;
+
+  for (let i = 0; i <= segCount; i++) {
+    const t = i / segCount;
+    const x = halfLen - t * (len * 0.72);
+    // Traveling wave grows smoothly toward the tail
+    const sway = Math.sin(swimPhase - t * 2.55) * waveAmp * (0.12 + t * t * 1.15);
+    spineX.push(x);
+    spineY.push(sway);
+    widths.push(profile[i] * len);
   }
+
+  // Compute left/right contour points along the curved spine
+  const leftX: number[] = [];
+  const leftY: number[] = [];
+  const rightX: number[] = [];
+  const rightY: number[] = [];
+
+  for (let i = 0; i <= segCount; i++) {
+    const prev = Math.max(0, i - 1);
+    const next = Math.min(segCount, i + 1);
+    const dx = spineX[prev] - spineX[next];
+    const dy = spineY[prev] - spineY[next];
+    const mag = Math.hypot(dx, dy) || 1;
+    const nx = -dy / mag;
+    const ny = dx / mag;
+    const w = widths[i];
+    leftX.push(spineX[i] + nx * w);
+    leftY.push(spineY[i] + ny * w);
+    rightX.push(spineX[i] - nx * w);
+    rightY.push(spineY[i] - ny * w);
+  }
+
+  // 1. Translucent sweeping pectoral fins (fluttering gently with swimPhase)
+  const finAnchor = 2;
+  const finFlutter = reduced ? 0 : Math.sin(swimPhase - 0.6) * 0.18;
+  const finLen = len * 0.25;
+  const finSpread = len * 0.22;
+
+  // Upper pectoral fin
+  g.moveTo(leftX[finAnchor] + len * 0.03, leftY[finAnchor])
+    .quadraticCurveTo(
+      leftX[finAnchor] - finLen * 0.25,
+      leftY[finAnchor] + finSpread * (1.05 + finFlutter),
+      leftX[finAnchor] - finLen,
+      leftY[finAnchor] + finSpread * (0.72 + finFlutter),
+    )
+    .quadraticCurveTo(
+      leftX[finAnchor] - finLen * 0.55,
+      leftY[finAnchor] + finSpread * 0.25,
+      leftX[finAnchor + 1],
+      leftY[finAnchor + 1],
+    )
+    .closePath()
+    .fill({ color: palette.fin, alpha: 0.42 });
+
+  // Lower pectoral fin
+  g.moveTo(rightX[finAnchor] + len * 0.03, rightY[finAnchor])
+    .quadraticCurveTo(
+      rightX[finAnchor] - finLen * 0.25,
+      rightY[finAnchor] - finSpread * (1.05 - finFlutter),
+      rightX[finAnchor] - finLen,
+      rightY[finAnchor] - finSpread * (0.72 - finFlutter),
+    )
+    .quadraticCurveTo(
+      rightX[finAnchor] - finLen * 0.55,
+      rightY[finAnchor] - finSpread * 0.25,
+      rightX[finAnchor + 1],
+      rightY[finAnchor + 1],
+    )
+    .closePath()
+    .fill({ color: palette.fin, alpha: 0.42 });
+
+  // 2. Flowing silk butterfly veil tail (trails with phase lag behind peduncle)
+  const tailBaseX = spineX[segCount];
+  const tailBaseY = spineY[segCount];
+  const tailMidWave = reduced ? 0 : Math.sin(swimPhase - 3.35) * waveAmp * 1.55;
+  const tailTipWave = reduced ? 0 : Math.sin(swimPhase - 4.15) * waveAmp * 1.95;
+  const tailLen = len * 0.36;
+  const tailFork = len * 0.19;
+
+  // Sheer outer veil tail
+  g.moveTo(tailBaseX, tailBaseY)
+    .quadraticCurveTo(
+      tailBaseX - tailLen * 0.48,
+      tailBaseY + tailMidWave + tailFork * 0.85,
+      tailBaseX - tailLen,
+      tailBaseY + tailTipWave + tailFork,
+    )
+    .quadraticCurveTo(
+      tailBaseX - tailLen * 0.62,
+      tailBaseY + tailMidWave * 0.9,
+      tailBaseX - tailLen * 0.7,
+      tailBaseY + tailMidWave,
+    )
+    .quadraticCurveTo(
+      tailBaseX - tailLen * 0.62,
+      tailBaseY + tailMidWave * 0.9,
+      tailBaseX - tailLen,
+      tailBaseY + tailTipWave - tailFork,
+    )
+    .quadraticCurveTo(
+      tailBaseX - tailLen * 0.48,
+      tailBaseY + tailMidWave - tailFork * 0.85,
+      tailBaseX,
+      tailBaseY,
+    )
+    .closePath()
+    .fill({ color: palette.fin, alpha: 0.56 });
+
+  // 3. Sleek koi body contour
+  g.moveTo(spineX[0] + len * 0.03, spineY[0]);
+  for (let i = 1; i <= segCount; i++) {
+    const prevX = i === 1 ? spineX[0] + len * 0.02 : leftX[i - 1];
+    const prevY = i === 1 ? spineY[0] : leftY[i - 1];
+    const midX = (prevX + leftX[i]) * 0.5;
+    const midY = (prevY + leftY[i]) * 0.5;
+    g.quadraticCurveTo(prevX, prevY, midX, midY);
+  }
+  g.lineTo(tailBaseX, tailBaseY);
+  for (let i = segCount; i >= 1; i--) {
+    const nextX = i === 1 ? spineX[0] + len * 0.02 : rightX[i - 1];
+    const nextY = i === 1 ? spineY[0] : rightY[i - 1];
+    const midX = (rightX[i] + nextX) * 0.5;
+    const midY = (rightY[i] + nextY) * 0.5;
+    g.quadraticCurveTo(rightX[i], rightY[i], midX, midY);
+  }
+  g.closePath().fill({ color: palette.body, alpha: 0.96 });
+
+  // 4. Subtle Kohaku organic saddle marking on the back
+  g.ellipse(spineX[2] - len * 0.01, spineY[2], len * 0.11, widths[2] * 0.58)
+    .fill({ color: palette.spot, alpha: 0.42 });
+
+  // 5. Pearlescent dorsal highlight ribbon along the curving spine
+  g.moveTo(spineX[1], spineY[1]);
+  for (let i = 2; i <= segCount - 1; i++) {
+    g.lineTo(spineX[i], spineY[i]);
+  }
+  g.stroke({ color: palette.highlight, width: Math.max(1, len * 0.065), alpha: 0.55, cap: "round" });
+
+  // 6. Delicate translucent dorsal fin shimmer
+  g.moveTo(spineX[2], spineY[2])
+    .quadraticCurveTo(
+      spineX[4],
+      spineY[4] + (reduced ? 0 : Math.sin(swimPhase - 1.6) * waveAmp * 0.9),
+      spineX[5],
+      spineY[5],
+    )
+    .stroke({ color: palette.highlight, width: Math.max(0.8, len * 0.045), alpha: 0.48, cap: "round" });
+
+  // 7. Subtle refined eyes near the rounded nose
+  const eyeR = Math.max(0.75, len * 0.026);
+  const eyeOffset = widths[1] * 0.52;
+  g.circle(spineX[1] + len * 0.015, spineY[1] + eyeOffset, eyeR)
+    .fill({ color: palette.eye, alpha: 0.65 });
+  g.circle(spineX[1] + len * 0.015, spineY[1] - eyeOffset, eyeR)
+    .fill({ color: palette.eye, alpha: 0.65 });
+}
+
+function placeFish(s: WaterSim): void {
+  for (const f of s.fishes) {
+    f.baseSpeed = f.spec.speed * s.w * 0.075;
+    if (f.x <= 0 || f.x >= s.w) {
+      f.x = s.cx + f.spec.lane * s.R * 0.72;
+    }
+    const column = Math.max(10, s.cur * s.h);
+    if (f.y <= 0 || f.y >= s.h) {
+      f.y = s.h - column + f.spec.frac * column;
+    }
+  }
+}
+
+function normalizeAngle(a: number): number {
+  let r = a;
+  while (r > Math.PI) r -= TAU;
+  while (r < -Math.PI) r += TAU;
+  return r;
 }
 
 function updateFish(s: WaterSim, dt: number): void {
   const column = s.cur * s.h;
+  const motion = s.reduced ? 0.1 : 1;
+
   for (const f of s.fishes) {
     const spec = f.spec;
-    const fade = smoothstep(spec.threshold - 0.12, spec.threshold + 0.02, s.cur);
-    if (fade <= 0.003 || column < 2) {
-      f.sprite.visible = false;
+    const fade = smoothstep(spec.threshold - 0.08, spec.threshold + 0.05, s.cur);
+    if (fade <= 0.003 || column < 6) {
+      f.gfx.visible = false;
       continue;
     }
-    f.sprite.visible = true;
-    f.sprite.alpha = spec.alpha * fade;
-    f.sprite.tint = spec.tint;
 
-    const len = spec.size * s.w * 0.1;
-    const texW = s.fishTex.width || 28 * 4;
-    const scale = len / texW;
-    const motion = s.reduced ? 0.12 : 1;
-
-    f.x += f.dir * f.speedPx * dt * motion;
-    if (f.x > f.xmax) {
-      f.x = f.xmax;
-      f.dir = -1;
-    } else if (f.x < f.xmin) {
-      f.x = f.xmin;
-      f.dir = 1;
-    }
+    const len = spec.size * s.w * 0.135;
+    f.gfx.visible = true;
+    f.gfx.alpha = spec.alpha * fade;
 
     const surfMean = s.h - column;
-    let y = surfMean + spec.frac * column + Math.sin(s.time * 0.55 * motion + spec.phase * 3) * 1.5 * motion;
-    const surfAt = surfaceYAt(s, f.x);
-    const minY = surfAt + len * 0.3;
-    if (y < minY) y = minY;
-    if (y > s.h - 2) y = s.h - 2;
+    const targetY =
+      surfMean +
+      spec.frac * column +
+      Math.sin(s.time * 0.65 * motion + spec.phase * 2.1) * Math.min(6, column * 0.12) * motion;
 
-    f.sprite.x = f.x;
-    f.sprite.y = y;
-    f.sprite.scale.set(scale * f.dir, scale);
-    f.sprite.rotation = Math.sin(s.time * 0.6 * motion + spec.phase * 5) * 0.06;
+    // Respect the circular vessel chord at the fish's current vertical position
+    const dyFromCenter = f.y - s.cy;
+    const chordHalf = Math.sqrt(Math.max(16, s.R * s.R - dyFromCenter * dyFromCenter));
+    const margin = len * 0.58 + 6;
+    const minX = Math.max(margin, s.cx - Math.max(10, chordHalf - margin));
+    const maxX = Math.min(s.w - margin, s.cx + Math.max(10, chordHalf - margin));
+
+    // Gently steer away from the curved glass wall instead of snapping 180 deg
+    if (f.x > maxX - len * 0.35) {
+      f.turnTargetDir = -1;
+    } else if (f.x < minX + len * 0.35) {
+      f.turnTargetDir = 1;
+    }
+
+    const speedMod = s.snap.running ? 1.05 : s.snap.paused ? 0.45 : 0.72;
+    const desiredVx = f.turnTargetDir * f.baseSpeed * speedMod * motion;
+    const desiredVy = (targetY - f.y) * 1.15 * motion;
+
+    // Smooth steering acceleration for graceful curved turns
+    const steerRate = 1 - Math.exp(-dt * 2.4);
+    f.vx += (desiredVx - f.vx) * steerRate;
+    f.vy += (desiredVy - f.vy) * (1 - Math.exp(-dt * 2.0));
+
+    f.x += f.vx * dt;
+    f.y += f.vy * dt;
+
+    // Keep safely inside the water surface and circular floor
+    const surfAt = surfaceYAt(s, f.x);
+    const minY = surfAt + len * 0.28;
+    const maxY = s.h - len * 0.24;
+    if (f.y < minY) f.y = minY;
+    if (f.y > maxY) f.y = maxY;
+    if (f.x < minX) f.x = minX;
+    if (f.x > maxX) f.x = maxX;
+
+    // Smoothly align heading to velocity vector (curves cleanly through turns!)
+    const speedMag = Math.hypot(f.vx, f.vy);
+    if (speedMag > 0.25) {
+      const targetAngle = Math.atan2(f.vy, f.vx);
+      const diff = normalizeAngle(targetAngle - f.heading);
+      f.heading = normalizeAngle(f.heading + diff * (1 - Math.exp(-dt * 5.2)));
+    }
+
+    // Tail undulation speeds up naturally when accelerating/turning
+    const strokeRate = (2.8 + (speedMag / Math.max(1, f.baseSpeed)) * 2.4) * motion;
+    f.swimPhase += dt * strokeRate;
+
+    drawKoi(f.gfx, len, f.swimPhase, spec.palette, s.reduced);
+    f.gfx.x = f.x;
+    f.gfx.y = f.y;
+    f.gfx.rotation = f.heading;
   }
 }
 
@@ -368,16 +644,16 @@ async function createWaterSim(host: HTMLDivElement, snap: Snap): Promise<WaterSi
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const fishTex = makeFishTexture();
   const w = size;
   const h = size;
   const R = size / 2;
   const cx = size / 2;
   const cy = size / 2;
 
+  // Nord frost water gradient (#88c0d0 surface -> #476e91 deep)
   const uniforms = new UniformGroup({
-    uColorA: { value: new Float32Array([0.78, 0.84, 0.97, 0.36]), type: "vec4<f32>" },
-    uColorB: { value: new Float32Array([0.34, 0.39, 0.62, 0.46]), type: "vec4<f32>" },
+    uColorA: { value: new Float32Array([0.53, 0.75, 0.82, 0.34]), type: "vec4<f32>" },
+    uColorB: { value: new Float32Array([0.28, 0.43, 0.57, 0.5]), type: "vec4<f32>" },
     uTime: { value: 0, type: "f32" },
   });
 
@@ -395,7 +671,6 @@ async function createWaterSim(host: HTMLDivElement, snap: Snap): Promise<WaterSi
     uniforms,
     fishLayer,
     fishes: [],
-    fishTex,
     w,
     h,
     R,
@@ -413,37 +688,35 @@ async function createWaterSim(host: HTMLDivElement, snap: Snap): Promise<WaterSi
   };
 
   buildGeometry(s);
-  applyCircleMask(s);
-  updateWater(s);
-  updateFish(s, 0);
 
   root.addChild(circleMask);
-  root.addChild(s.water);
   root.addChild(fishLayer);
+  root.addChild(s.water);
   root.mask = circleMask;
 
-  const baseX = (zone: 0 | 1) => {
-    const min = (zone === 0 ? 0.08 : 0.58) * w;
-    const max = (zone === 0 ? 0.42 : 0.92) * w;
-    return min + (max - min) * (zone === 0 ? 0.24 : 0.76);
-  };
-
-  for (const spec of FISH_SPECS) {
-    const sprite = new Sprite(fishTex);
-    sprite.anchor.set(0.5, 0.5);
+  for (let i = 0; i < FISH_SPECS.length; i++) {
+    const spec = FISH_SPECS[i];
+    const gfx = new Graphics();
+    const dir = i % 2 === 0 ? 1 : -1;
     const f: FishSim = {
-      sprite,
+      gfx,
       spec,
-      dir: spec.zone === 0 ? 1 : -1,
-      x: baseX(spec.zone),
-      xmin: 0,
-      xmax: 0,
-      speedPx: 0,
+      x: cx + spec.lane * R * 0.72,
+      y: h - Math.max(12, snap.waterLevel * h) * (1 - spec.frac),
+      vx: dir * spec.speed * w * 0.06,
+      vy: 0,
+      heading: dir === 1 ? 0 : Math.PI,
+      swimPhase: spec.phase * 2,
+      turnTargetDir: dir,
+      baseSpeed: spec.speed * w * 0.075,
     };
     s.fishes.push(f);
-    fishLayer.addChild(sprite);
+    fishLayer.addChild(gfx);
   }
+
+  applyCircleMask(s);
   placeFish(s);
+  updateWater(s);
   updateFish(s, 0);
 
   app.stage.addChild(root);
