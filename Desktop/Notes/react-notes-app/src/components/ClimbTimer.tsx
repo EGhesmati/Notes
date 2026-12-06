@@ -58,16 +58,16 @@ export function ClimbTimer({
         <div className="flex flex-col items-center text-center">
           <span className="text-[10px] font-semibold uppercase tracking-[0.34em] text-foreground/70">{PHASE_LABEL[phase]}</span>
           <span className="mt-1 font-sans text-[2.65rem] font-light tracking-tight tabular-nums text-foreground sm:text-[2.9rem]">{formatTime(secondsLeft)}</span>
-          <span className="mt-3 rounded-full border border-indigo-500/15 bg-background/90 px-2.5 py-0.5 text-[10px] font-medium text-foreground/65 shadow-sm">
-            {running && isFocus ? <span className="mr-1 inline-block h-1 w-1 rounded-full bg-indigo-500" /> : null}
+          <span className="mt-3 rounded-full border border-primary/25 bg-background/90 px-2.5 py-0.5 text-[10px] font-medium text-foreground/80 shadow-xs">
+            {running && isFocus ? <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-primary" /> : null}
             {status}
           </span>
         </div>
       </div>
-      <div className="pointer-events-none absolute bottom-[6%] left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-1 text-[9px] font-medium tabular-nums text-foreground/45">
+      <div className="pointer-events-none absolute bottom-[6%] left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-1 text-[10px] font-medium tabular-nums text-muted-foreground">
         {Math.min(totalPoints, Math.max(0, Math.floor(completedPoints)))} / {totalPoints}
-        <div className="h-px w-10 overflow-hidden bg-foreground/10">
-          <div className="h-full bg-indigo-500/35" style={{ width: `${Math.min(100, Math.max(0, (completedPoints / Math.max(1, totalPoints)) * 100))}%` }} />
+        <div className="h-0.5 w-10 overflow-hidden rounded-full bg-foreground/15">
+          <div className="h-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, (completedPoints / Math.max(1, totalPoints)) * 100))}%` }} />
         </div>
       </div>
     </div>

@@ -1,7 +1,7 @@
 import { memo, useState, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { AutoTextarea } from "@/components/ui/textarea";
 import { Trash2, Pencil, Check, X, Calendar, Pin, Timer, GripVertical, Plus } from "lucide-react";
 import { PRIORITY_BADGE, noteColor } from "@/types";
 import type { NotesState, Priority } from "@/types";
@@ -23,6 +23,8 @@ interface NotesGridProps {
   readonly onTogglePin: (id: number) => void;
   readonly onToggleComplete: (id: number) => void;
   readonly onSelectTag?: (tag: string) => void;
+  readonly onFocusNote?: (id: number) => void;
+  readonly activeFocusNoteId?: number | null;
   readonly onReorder: (orderedIds: number[]) => void;
   /** total focus seconds worked per note id */
   readonly timeOnNote: Map<number, number>;
@@ -37,12 +39,11 @@ const KANBAN_COLUMNS: {
   key: Priority | null;
   label: string;
   dot: string;
-  header: string;
 }[] = [
-  { key: "high", label: "High", dot: "bg-rose-500", header: "bg-rose-500/10 text-rose-600 dark:text-rose-300" },
-  { key: "medium", label: "Medium", dot: "bg-amber-500", header: "bg-amber-500/10 text-amber-600 dark:text-amber-300" },
-  { key: "low", label: "Low", dot: "bg-sky-500", header: "bg-sky-500/10 text-sky-600 dark:text-sky-300" },
-  { key: null, label: "Unprioritized", dot: "bg-muted-foreground", header: "bg-muted text-muted-foreground" },
+  { key: "high", label: "High", dot: "bg-rose-500" },
+  { key: "medium", label: "Medium", dot: "bg-amber-500" },
+  { key: "low", label: "Low", dot: "bg-sky-500" },
+  { key: null, label: "Unprioritized", dot: "bg-muted-foreground" },
 ];
 
 function formatDue(iso?: string) {
@@ -59,13 +60,13 @@ function formatDue(iso?: string) {
 
   let badge: { label: string; color: string } | null = null;
   if (diffDays < 0) {
-    badge = { label: `Overdue ${Math.abs(diffDays)}d`, color: "bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300" };
+    badge = { label: `Overdue ${Math.abs(diffDays)}d`, color: "bg-rose-100 text-rose-700 dark:bg-rose-900/45 dark:text-rose-200" };
   } else if (diffDays === 0) {
-    badge = { label: "Today", color: "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300" };
+    badge = { label: "Today", color: "bg-amber-100 text-amber-800 dark:bg-amber-900/45 dark:text-amber-200" };
   } else if (diffDays === 1) {
-    badge = { label: "Tomorrow", color: "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300" };
+    badge = { label: "Tomorrow", color: "bg-amber-100 text-amber-800 dark:bg-amber-900/45 dark:text-amber-200" };
   } else if (diffDays <= 3) {
-    badge = { label: `In ${diffDays}d`, color: "bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300" };
+    badge = { label: `In ${diffDays}d`, color: "bg-sky-100 text-sky-800 dark:bg-sky-900/45 dark:text-sky-200" };
   }
 
   return { dateLabel: `${date} ${time}`, badge };
@@ -88,6 +89,8 @@ const NotesGrid = memo(function NotesGrid({
   onTogglePin,
   onToggleComplete,
   onSelectTag,
+  onFocusNote,
+  activeFocusNoteId,
   onReorder,
   timeOnNote,
   view,
@@ -96,14 +99,11 @@ const NotesGrid = memo(function NotesGrid({
   const [overId, setOverId] = useState<number | null>(null);
   const [dragEnabled, setDragEnabled] = useState(false);
 
-  const handleDragStart = useCallback(
-    (e: React.DragEvent, id: number) => {
-      setDragId(id);
-      e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", String(id));
-    },
-    [],
-  );
+  const handleDragStart = useCallback((e: React.DragEvent, id: number) => {
+    setDragId(id);
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", String(id));
+  }, []);
 
   const handleDragOver = useCallback((e: React.DragEvent, id: number) => {
     e.preventDefault();
@@ -159,6 +159,8 @@ const NotesGrid = memo(function NotesGrid({
         onTogglePin={onTogglePin}
         onToggleComplete={onToggleComplete}
         onSelectTag={onSelectTag}
+        onFocusNote={onFocusNote}
+        isFocusedNote={activeFocusNoteId === item.id}
         timeOnNote={timeOnNote}
         dragEnabled={dragEnabled}
         isDragging={dragId === item.id}
@@ -170,7 +172,23 @@ const NotesGrid = memo(function NotesGrid({
         onDragEndItem={clearDrag}
       />
     ),
-    [onDelete, onEdit, onTogglePin, onToggleComplete, onSelectTag, timeOnNote, dragEnabled, dragId, overId, handleDragStart, handleDragOver, handleDrop, clearDrag],
+    [
+      onDelete,
+      onEdit,
+      onTogglePin,
+      onToggleComplete,
+      onSelectTag,
+      onFocusNote,
+      activeFocusNoteId,
+      timeOnNote,
+      dragEnabled,
+      dragId,
+      overId,
+      handleDragStart,
+      handleDragOver,
+      handleDrop,
+      clearDrag,
+    ],
   );
 
   if (notes.length === 0) {
@@ -192,7 +210,7 @@ const NotesGrid = memo(function NotesGrid({
 
   if (view === "kanban") {
     return (
-      <div className="-mx-2 flex gap-4 overflow-x-auto pb-2">
+      <div className="-mx-2 flex gap-4 overflow-x-auto px-2 pb-2">
         {KANBAN_COLUMNS.map((col) => {
           const colNotes = notes.filter((n) => (col.key === null ? !n.priority : n.priority === col.key));
           return (
@@ -222,20 +240,20 @@ const NotesGrid = memo(function NotesGrid({
                 }
                 clearDrag();
               }}
-              className="flex min-w-[17rem] max-w-[17rem] flex-1 flex-col rounded-xl border border-border bg-muted/40 p-3 transition-colors hover:border-foreground/15"
+              className="flex min-w-[17.5rem] max-w-[18rem] flex-1 flex-col rounded-xl border border-border bg-muted/50 p-3 transition-colors hover:border-foreground/15"
             >
               <div className="mb-2.5 flex items-center justify-between border-b border-border/60 px-1 pb-2">
                 <div className="flex items-center gap-2">
-                  <span className={`h-2 w-2 rounded-full ${col.dot}`} />
+                  <span className={`h-2 w-2 rounded-full ${col.dot}`} aria-hidden="true" />
                   <span className="text-xs font-semibold text-foreground">{col.label}</span>
                 </div>
-                <span className="tabular-nums rounded-md bg-background px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                <span className="tabular-nums rounded-md bg-card px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
                   {colNotes.length}
                 </span>
               </div>
-              <div className="flex flex-col gap-3 flex-1">
+              <div className="flex flex-1 flex-col gap-3">
                 {colNotes.length === 0 ? (
-                  <div className="flex-1 min-h-24 flex items-center justify-center rounded-xl border border-dashed border-border/70 px-3 py-6 text-center text-[11px] text-muted-foreground/60">
+                  <div className="flex min-h-24 flex-1 items-center justify-center rounded-xl border border-dashed border-border/70 px-3 py-6 text-center text-xs text-muted-foreground">
                     Drop notes here
                   </div>
                 ) : (
@@ -263,6 +281,8 @@ const NoteCard = memo(function NoteCard({
   onTogglePin,
   onToggleComplete,
   onSelectTag,
+  onFocusNote,
+  isFocusedNote,
   timeOnNote,
   variant,
   dragEnabled,
@@ -288,6 +308,8 @@ const NoteCard = memo(function NoteCard({
   readonly onTogglePin: (id: number) => void;
   readonly onToggleComplete: (id: number) => void;
   readonly onSelectTag?: (tag: string) => void;
+  readonly onFocusNote?: (id: number) => void;
+  readonly isFocusedNote?: boolean;
   readonly timeOnNote: Map<number, number>;
   readonly dragEnabled: boolean;
   readonly isDragging: boolean;
@@ -340,9 +362,14 @@ const NoteCard = memo(function NoteCard({
   }, [editText, editPriority, editDueDate, editDueTime, editTags, item.id, onEdit]);
 
   const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveEdit(); }
-      if (e.key === "Escape") cancelEdit();
+    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        saveEdit();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        cancelEdit();
+      }
     },
     [saveEdit, cancelEdit],
   );
@@ -363,34 +390,32 @@ const NoteCard = memo(function NoteCard({
       onDrop={(e) => onDropItem(e, item.id)}
       onDragEnd={onDragEndItem}
       onDragLeave={() => {}}
-      className={`group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs transition-colors duration-150 hover:border-foreground/20 ${
-        isDragging ? "opacity-40 scale-[0.98]" : ""
-      } ${isOver ? "ring-2 ring-primary/40" : ""} ${dragEnabled ? "cursor-grab active:cursor-grabbing" : ""} ${
-        item.completed ? "bg-muted/40 opacity-80" : ""
-      }`}
+      className={`group relative flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs transition-colors duration-150 ${
+        isFocusedNote ? "border-primary/60 ring-1 ring-primary/30" : "border-border hover:border-foreground/20"
+      } ${isDragging ? "scale-[0.98] opacity-40" : ""} ${isOver ? "ring-2 ring-primary/40" : ""} ${
+        dragEnabled ? "cursor-grab active:cursor-grabbing" : ""
+      } ${item.completed ? "bg-muted/40 opacity-85" : ""}`}
     >
-      {item.pinned && (
-        <span className="absolute right-3 top-2.5 z-10 text-muted-foreground transition-colors group-hover:text-primary">
-          <Pin className="h-3.5 w-3.5 rotate-45 fill-current" />
-        </span>
-      )}
       <CardContent className="flex flex-1 flex-col p-0">
         {editing ? (
           <div className="flex flex-col gap-3 p-4">
             <div className="flex items-center justify-between border-b border-border/60 pb-2">
-              <span className="text-xs font-medium text-muted-foreground">
-                Editing note
-              </span>
+              <span className="text-xs font-medium text-muted-foreground">Editing note</span>
+              <span className="text-[11px] text-muted-foreground">Ctrl/⌘+Enter to save</span>
             </div>
-            <Input
+            <AutoTextarea
+              minRows={3}
+              maxHeight={260}
               value={editText}
               onChange={(e) => setEditText(e.target.value)}
               onKeyDown={handleKeyDown}
               autoFocus
-              className="min-h-[60px] border-border bg-background text-sm"
+              aria-label="Edit note content"
+              className="text-sm"
             />
-            <p className="text-[10px] text-muted-foreground/60">
-              Markdown supported: <span className="font-mono">**bold**</span>, <span className="font-mono">*italic*</span>, <span className="font-mono">`code`</span>, <span className="font-mono">## heading</span>, <span className="font-mono">- lists</span>
+            <p className="text-[11px] text-muted-foreground">
+              Markdown: <span className="font-mono">**bold**</span>, <span className="font-mono">`code`</span>,{" "}
+              <span className="font-mono">## heading</span>, <span className="font-mono">- list</span>
             </p>
 
             {/* Tags edit */}
@@ -400,13 +425,14 @@ const NoteCard = memo(function NoteCard({
                 {editTags.map((t) => (
                   <span
                     key={t}
-                    className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
+                    className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-[11px] font-medium text-primary"
                   >
                     #{t}
                     <button
                       type="button"
                       onClick={() => handleRemoveTag(t)}
-                      className="hover:text-destructive text-primary/60"
+                      aria-label={`Remove tag ${t}`}
+                      className="text-primary/70 transition-colors hover:text-destructive"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -416,6 +442,7 @@ const NoteCard = memo(function NoteCard({
                   <input
                     type="text"
                     placeholder="Add tag..."
+                    aria-label="Add tag"
                     value={newTagInput}
                     onChange={(e) => setNewTagInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -424,16 +451,17 @@ const NoteCard = memo(function NoteCard({
                         handleAddTag();
                       }
                     }}
-                    className="h-6 w-20 rounded border border-border bg-background px-1.5 text-[11px] text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    className="h-7 w-24 rounded-md border border-input bg-background/70 px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring dark:bg-muted/70"
                   />
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
                     onClick={handleAddTag}
-                    className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                    aria-label="Add tag"
+                    className="h-7 w-7 text-muted-foreground hover:text-foreground"
                   >
-                    <Plus className="h-3 w-3" />
+                    <Plus className="h-3.5 w-3.5" />
                   </Button>
                 </div>
               </div>
@@ -448,10 +476,10 @@ const NoteCard = memo(function NoteCard({
                     key={p}
                     type="button"
                     onClick={() => setEditPriority((prev) => (prev === p ? undefined : p))}
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-all ${
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-all ${
                       sel
                         ? `${b.className} ring-2 ring-offset-1 ring-offset-card`
-                        : "bg-muted text-muted-foreground hover:bg-muted/80"
+                        : "bg-muted text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     {b.label}
@@ -461,77 +489,105 @@ const NoteCard = memo(function NoteCard({
               <span className="ml-1 text-[11px] text-muted-foreground">Due</span>
               <input
                 type="date"
+                aria-label="Due date"
                 value={editDueDate}
                 onChange={(e) => setEditDueDate(e.target.value)}
-                className="h-7 w-30 rounded-md border border-border bg-background px-2 text-[11px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                className="h-7 w-32 rounded-md border border-input bg-background/70 px-2 text-[11px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring dark:bg-muted/70"
               />
               <TimeChips value={editDueTime} onChange={setEditDueTime} />
             </div>
-            <div className="flex justify-end gap-1">
-              <Button variant="ghost" size="icon" onClick={cancelEdit} className="h-7 w-7 text-muted-foreground hover:text-foreground">
-                <X className="h-4 w-4" />
+            <div className="flex justify-end gap-1.5 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={cancelEdit}
+                aria-label="Cancel edit"
+                className="h-8 gap-1 px-2.5 text-xs"
+              >
+                <X className="h-3.5 w-3.5" />
+                Cancel
               </Button>
-              <Button variant="ghost" size="icon" onClick={saveEdit} disabled={!editText.trim()} className="h-7 w-7 text-emerald-500 hover:text-emerald-600">
-                <Check className="h-4 w-4" />
+              <Button
+                type="button"
+                size="sm"
+                onClick={saveEdit}
+                disabled={!editText.trim()}
+                aria-label="Save note"
+                className="h-8 gap-1 px-3 text-xs"
+              >
+                <Check className="h-3.5 w-3.5" />
+                Save
               </Button>
             </div>
           </div>
         ) : (
           <>
-            {/* Card header meta */}
-            <div className="relative flex items-center justify-between border-b border-border/50 px-4 pt-3 pb-2">
-              <div className="flex items-center gap-2">
+            {/* Card header meta — clean inline layout without raw IDs or pin overlap */}
+            <div className="flex items-center justify-between gap-2 border-b border-border/50 px-3.5 py-2.5">
+              <div className="flex min-w-0 items-center gap-1.5">
                 <button
                   type="button"
-                  className="cursor-grab rounded px-0.5 text-muted-foreground/0 transition-colors hover:text-muted-foreground active:cursor-grabbing md:group-hover:text-muted-foreground/60"
+                  aria-label="Drag to reorder note"
+                  className="flex h-7 w-5 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground/60 transition-opacity hover:text-foreground active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
                   title="Drag to reorder"
                   onPointerDown={() => onDragEnabledChange(true)}
                 >
-                  <GripVertical className="h-4 w-4" />
+                  <GripVertical className="h-3.5 w-3.5" />
                 </button>
 
-                {/* Completion Checkbox */}
+                {/* Completion checkbox with generous touch area */}
                 <button
                   type="button"
+                  aria-label={item.completed ? "Mark note incomplete" : "Mark note complete"}
+                  aria-pressed={!!item.completed}
                   onClick={(e) => {
                     e.stopPropagation();
                     onToggleComplete(item.id);
                   }}
-                  className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                    item.completed
-                      ? "border-emerald-500 bg-emerald-500 text-white"
-                      : "border-border bg-background text-transparent hover:border-emerald-500/80 hover:bg-emerald-500/10"
-                  }`}
+                  className="flex h-7 w-7 -ml-1 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-emerald-500/10"
                   title={item.completed ? "Uncheck note" : "Check off note"}
                 >
-                  <Check className={`h-2.5 w-2.5 stroke-[3] ${item.completed ? "opacity-100" : "opacity-0"}`} />
+                  <span
+                    className={`flex h-4.5 w-4.5 items-center justify-center rounded-full border transition-colors ${
+                      item.completed
+                        ? "border-emerald-500 bg-emerald-500 text-white"
+                        : "border-input bg-background text-transparent hover:border-emerald-500/80"
+                    }`}
+                  >
+                    <Check className={`h-2.5 w-2.5 stroke-[3] ${item.completed ? "opacity-100" : "opacity-0"}`} />
+                  </span>
                 </button>
 
-                <span className={`h-2 w-2 rounded-full ${c.dot}`} aria-hidden="true" />
-
-                <span className="tabular-nums select-none text-[11px] font-medium text-muted-foreground/70">
-                  #{item.id}
-                </span>
+                <span className={`h-2 w-2 shrink-0 rounded-full ${c.dot}`} aria-hidden="true" />
 
                 {badge && (
-                  <span className={`inline-block rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${badge.className}`}>
+                  <span className={`inline-block shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${badge.className}`}>
                     {badge.label}
                   </span>
                 )}
               </div>
-              {due?.badge && (
-                <span className={`inline-block rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${due.badge.color}`}>
-                  {due.badge.label}
-                </span>
-              )}
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                {due?.badge && (
+                  <span className={`inline-block whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${due.badge.color}`}>
+                    {due.badge.label}
+                  </span>
+                )}
+                {item.pinned && (
+                  <span className="inline-flex items-center text-primary" title="Pinned" aria-label="Pinned">
+                    <Pin className="h-3.5 w-3.5 rotate-45 fill-current" />
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Note body (markdown) */}
-            <div className={`flex flex-1 flex-col ${compact ? "px-3 pt-1 pb-3" : "px-4 pt-1.5 pb-4"}`}>
+            <div className={`flex flex-1 flex-col ${compact ? "px-3.5 pt-2 pb-3" : "px-4 pt-2.5 pb-4"}`}>
               <div
                 className={`${compact ? "text-[13px]" : "text-sm"} leading-relaxed transition-all ${
                   item.completed
-                    ? "line-through text-muted-foreground/60 decoration-muted-foreground/40"
+                    ? "line-through text-muted-foreground decoration-muted-foreground/50"
                     : "text-foreground"
                 }`}
               >
@@ -549,10 +605,10 @@ const NoteCard = memo(function NoteCard({
                         e.stopPropagation();
                         onSelectTag?.(tag);
                       }}
-                      className="inline-flex items-center gap-0.5 rounded-full bg-foreground/5 hover:bg-primary/10 hover:text-primary px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors"
+                      className="inline-flex items-center gap-0.5 rounded-full bg-muted/80 px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-primary/15 hover:text-primary"
                       title={`Filter by #${tag}`}
                     >
-                      <span className="opacity-40">#</span>
+                      <span className="opacity-60">#</span>
                       <span>{tag}</span>
                     </button>
                   ))}
@@ -568,7 +624,7 @@ const NoteCard = memo(function NoteCard({
                     </span>
                   )}
                   {focusedLabel && (
-                    <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${c.text}`}>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
                       <Timer className="h-3 w-3" />
                       {focusedLabel}
                     </span>
@@ -578,20 +634,61 @@ const NoteCard = memo(function NoteCard({
             </div>
 
             {/* Footer meta row */}
-            <div className={`flex items-center justify-between border-t border-border/60 ${compact ? "px-3 py-1.5" : "px-4 py-2"}`}>
+            <div className={`flex items-center justify-between border-t border-border/60 ${compact ? "px-3 py-1.5" : "px-4 py-1.5"}`}>
               {!compact && (
-                <span className="text-[10px] text-muted-foreground/60">
+                <span className="text-[11px] text-muted-foreground">
                   {created.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                 </span>
               )}
-              <div className={`ml-auto flex items-center gap-0.5 ${compact ? "" : "opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100"}`}>
-                <Button variant="ghost" size="icon" onClick={() => onTogglePin(item.id)} className={`h-7 w-7 ${item.pinned ? "text-primary" : "text-muted-foreground"} hover:text-foreground`} title={item.pinned ? "Unpin" : "Pin"}>
+              <div
+                className={`ml-auto flex items-center gap-0.5 ${
+                  compact
+                    ? ""
+                    : "opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                }`}
+              >
+                {onFocusNote && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => onFocusNote(item.id)}
+                    aria-label="Focus on this note"
+                    className={`h-9 w-9 sm:h-7 sm:w-7 ${
+                      isFocusedNote ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-primary"
+                    }`}
+                    title="Focus on this note"
+                  >
+                    <Timer className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => onTogglePin(item.id)}
+                  aria-label={item.pinned ? "Unpin note" : "Pin note"}
+                  className={`h-9 w-9 sm:h-7 sm:w-7 ${item.pinned ? "text-primary" : "text-muted-foreground"} hover:text-foreground`}
+                  title={item.pinned ? "Unpin" : "Pin"}
+                >
                   <Pin className={`h-3.5 w-3.5 rotate-45 ${item.pinned ? "fill-current" : ""}`} />
                 </Button>
-                <Button variant="ghost" size="icon" onClick={startEdit} className="h-7 w-7 text-muted-foreground hover:text-foreground" title="Edit">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={startEdit}
+                  aria-label="Edit note"
+                  className="h-9 w-9 sm:h-7 sm:w-7 text-muted-foreground hover:text-foreground"
+                  title="Edit"
+                >
                   <Pencil className="h-3.5 w-3.5" />
                 </Button>
-                <Button variant="ghost" size="icon" onClick={() => onDelete(item.id)} className="h-7 w-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" title="Delete">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => onDelete(item.id)}
+                  aria-label="Delete note"
+                  className="h-9 w-9 sm:h-7 sm:w-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  title="Delete"
+                >
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               </div>

@@ -2,6 +2,7 @@ function classNames(...parts: Array<string | false | null | undefined>) {
   return parts.filter(Boolean).join(" ");
 }
 
+/** Calm Nord water-vessel mark aligned with the PixiJS focus timer aesthetic. */
 export function AppIcon({ className }: { className?: string }) {
   return (
     <svg
@@ -11,25 +12,38 @@ export function AppIcon({ className }: { className?: string }) {
       fill="none"
     >
       <defs>
-        <linearGradient id="app-icon-bg" x1="8" y1="4" x2="40" y2="44" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#8B5CF6" />
-          <stop offset="1" stopColor="#4F46E5" />
-        </linearGradient>
-        <linearGradient id="app-icon-shine" x1="12" y1="6" x2="36" y2="20" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#FFFFFF" stopOpacity="0.95" />
-          <stop offset="1" stopColor="#FFFFFF" stopOpacity="0.25" />
+        <clipPath id="nord-vessel-clip">
+          <circle cx="24" cy="24" r="18" />
+        </clipPath>
+        <linearGradient id="nord-water-fill" x1="24" y1="22" x2="24" y2="42" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#88C0D0" />
+          <stop offset="1" stopColor="#5E81AC" />
         </linearGradient>
       </defs>
-      <rect x="5" y="3" width="38" height="42" rx="11" fill="url(#app-icon-bg)" />
-      <rect x="7" y="5" width="34" height="38" rx="9" fill="white" fillOpacity="0.08" />
-      <path d="M9 12C9 8.68629 11.6863 6 15 6H33C36.3137 6 39 8.68629 39 12V13H9V12Z" fill="url(#app-icon-shine)" fillOpacity="0.55" />
-      <rect x="12" y="10" width="24" height="3" rx="1.5" fill="white" fillOpacity="0.95" />
-      <rect x="12" y="16" width="15" height="2.5" rx="1.25" fill="white" fillOpacity="0.6" />
-      <rect x="12" y="24" width="24" height="2.2" rx="1.1" fill="white" fillOpacity="0.38" />
-      <rect x="12" y="29" width="24" height="2.2" rx="1.1" fill="white" fillOpacity="0.38" />
-      <rect x="12" y="34" width="18" height="2.2" rx="1.1" fill="white" fillOpacity="0.28" />
-      <circle cx="34.5" cy="17.5" r="3.2" fill="#FFFFFF" fillOpacity="0.18" />
-      <circle cx="34.5" cy="17.5" r="1.1" fill="#FFFFFF" fillOpacity="0.9" />
+
+      {/* Polar Night outer vessel */}
+      <circle cx="24" cy="24" r="21" fill="#2B303B" />
+      <circle cx="24" cy="24" r="20" stroke="#88C0D0" strokeOpacity="0.35" strokeWidth="1.5" />
+
+      {/* Water surface & calm wave inside the circular vessel */}
+      <g clipPath="url(#nord-vessel-clip)">
+        <rect x="6" y="6" width="36" height="36" fill="#353C49" />
+        <path
+          d="M4 27C10 24.5 16 24.5 22 27C28 29.5 34 29.5 44 26.5V44H4V27Z"
+          fill="url(#nord-water-fill)"
+        />
+        <path
+          d="M4 27C10 24.5 16 24.5 22 27C28 29.5 34 29.5 44 26.5"
+          stroke="#ECEFF4"
+          strokeOpacity="0.7"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+      </g>
+
+      {/* Crisp minimal note lines floating above the waterline */}
+      <rect x="15" y="13.5" width="18" height="2.4" rx="1.2" fill="#ECEFF4" />
+      <rect x="15" y="18.5" width="11.5" height="2.2" rx="1.1" fill="#D8DEE9" fillOpacity="0.7" />
     </svg>
   );
 }

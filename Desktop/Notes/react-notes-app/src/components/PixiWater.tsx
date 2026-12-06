@@ -452,7 +452,9 @@ async function createWaterSim(host: HTMLDivElement, snap: Snap): Promise<WaterSi
     tick(s, dt);
   });
 
+  let destroyed = false;
   const observer = new ResizeObserver(() => {
+    if (destroyed || !app.renderer) return;
     const width = Math.max(1, host.clientWidth || 1);
     if (width === s.w) return;
     app.renderer.resize(width, width);
@@ -468,6 +470,7 @@ async function createWaterSim(host: HTMLDivElement, snap: Snap): Promise<WaterSi
   observer.observe(host);
 
   (s as unknown as { destroyExtra: () => void }).destroyExtra = () => {
+    destroyed = true;
     observer.disconnect();
   };
   return s;
@@ -501,6 +504,8 @@ export function PixiWater({
     if (simRef.current) return;
     void createWaterSim(host, { ...snapRef.current }).then((value) => {
       if (disposed) {
+        const destroyExtra = (value as unknown as { destroyExtra?: () => void }).destroyExtra;
+        destroyExtra?.();
         destroySim(value);
       } else {
         simRef.current = value;
@@ -511,7 +516,7 @@ export function PixiWater({
       if (simRef.current) {
         const value = simRef.current;
         simRef.current = null;
-        const destroyExtra = (value as unknown as { destroyExtra: () => void }).destroyExtra;
+        const destroyExtra = (value as unknown as { destroyExtra?: () => void }).destroyExtra;
         destroyExtra?.();
         destroySim(value);
       }

@@ -1,7 +1,10 @@
-import { useState, useMemo, useCallback, lazy, Suspense, useEffect } from "react";
+import { useState, useMemo, useCallback, lazy, Suspense, useEffect, useRef } from "react";
+import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AutoTextarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { AppDialog, AppDialogTitle, AppDialogDescription, AppDialogClose } from "@/components/ui/dialog";
 import {
   Plus,
   Search,
@@ -19,6 +22,9 @@ import {
   Inbox,
   UserRound,
   KeyRound,
+  ChevronDown,
+  SlidersHorizontal,
+  WifiOff,
 } from "lucide-react";
 import { AppIcon } from "@/components/AppIcon";
 import { useTheme } from "@/hooks/use-theme";
@@ -26,7 +32,6 @@ import { useDebounce } from "@/hooks/use-debounce";
 import { useUserNotes } from "@/hooks/use-user-notes";
 import { usePomodoroStats, timePerNoteMap } from "@/hooks/use-pomodoro-stats";
 import { changePassword, changeUsername } from "@/lib/api";
-import { AppLoadingScreen } from "@/components/AppLoadingScreen";
 import { PomodoroTimer } from "@/components/PomodoroTimer";
 import PomodoroStats from "@/components/PomodoroStats";
 import { AmbientSoundPlayer } from "@/components/AmbientSoundPlayer";
@@ -38,6 +43,8 @@ import type { NoteItem, Priority } from "@/types";
 
 const NotesGrid = lazy(() => import("@/components/NotesGrid"));
 
+const MAX_COLLAPSED_TAGS = 6;
+
 function toISO(date: string | undefined, time: string | undefined): string | undefined {
   if (!date) return undefined;
   const t = time || "23:59";
@@ -46,23 +53,40 @@ function toISO(date: string | undefined, time: string | undefined): string | und
 
 export default function App() {
   const { isLoggedIn, signOut } = useAuth();
+  const { theme, toggle } = useTheme();
+
   if (!isLoggedIn) {
-    return <LoginPage />;
+    return <LoginPage theme={theme} onToggleTheme={toggle} />;
   }
 
-  return <AppShell signOut={signOut} />;
+  return <AppShell signOut={signOut} theme={theme} onToggleTheme={toggle} />;
 }
 
-function AppShell({ signOut }: { signOut: () => void }) {
-  const { user, updateUser, refreshToken } = useAuth();
+function AppShell({
+  signOut,
+  theme,
+  onToggleTheme,
+}: {
+  signOut: () => void;
+  theme: "light" | "dark";
+  onToggleTheme: () => void;
+}) {
+  const { user, isOffline, updateUser, refreshToken } = useAuth();
   const userId = user?.id ?? 0;
+
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+
   const [text, setText] = useState("");
   const [priority, setPriority] = useState<Priority | undefined>();
   const [dueDate, setDueDate] = useState("");
   const [dueTime, setDueTime] = useState("");
   const [noteTags, setNoteTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
+  const [composerExpanded, setComposerExpanded] = useState(false);
+
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [showAllTags, setShowAllTags] = useState(false);
 
   const {
     notes,
@@ -74,18 +98,22 @@ function AppShell({ signOut }: { signOut: () => void }) {
     deleteNotePermanent,
     reorder: reorderNotesApi,
     toggleComplete,
+    syncError,
+    clearSyncError,
   } = useUserNotes();
 
-  // complete pomodoro dataset (local + server) → total focus time per note
   const { stats: pomoStats } = usePomodoroStats(userId);
   const timeOnNote = useMemo(() => timePerNoteMap(pomoStats), [pomoStats]);
   const [search, setSearch] = useState("");
-  const [hydrated, setHydrated] = useState(false);
+
+  // Mutual exclusion across header overlays
+  const [activePanel, setActivePanel] = useState<"timer" | "stats" | "sound" | null>(null);
+  const [focusedNoteId, setFocusedNoteId] = useState<number | null>(null);
+
   const [showUsers, setShowUsers] = useState(false);
   const [showSignOut, setShowSignOut] = useState(false);
   const [showTrash, setShowTrash] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
-  const { theme, toggle } = useTheme();
 
   type ViewMode = "grid" | "list" | "kanban";
   const [view, setView] = useState<ViewMode>(() => {
@@ -96,6 +124,7 @@ function AppShell({ signOut }: { signOut: () => void }) {
       return "grid";
     }
   });
+
   useEffect(() => {
     try {
       localStorage.setItem("notes_view_mode", view);
@@ -104,14 +133,30 @@ function AppShell({ signOut }: { signOut: () => void }) {
     }
   }, [view]);
 
+  // Global keyboard shortcuts: '/' focuses search, 'n' focuses composer
   useEffect(() => {
-    const id = setTimeout(() => setHydrated(true), 400);
-    return () => clearTimeout(id);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) {
+        return;
+      }
+      if (e.key === "/") {
+        e.preventDefault();
+        searchRef.current?.focus();
+      } else if (e.key === "n" || e.key === "N") {
+        e.preventDefault();
+        composerRef.current?.focus();
+        setComposerExpanded(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   const debouncedSearch = useDebounce(search, 200);
 
-  // Collect distinct tags across all notes with count
   const allTags = useMemo(() => {
     const map = new Map<string, number>();
     for (const n of notes) {
@@ -124,19 +169,24 @@ function AppShell({ signOut }: { signOut: () => void }) {
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
   }, [notes]);
 
+  const showComposerMeta =
+    composerExpanded ||
+    text.length > 0 ||
+    priority !== undefined ||
+    dueDate.length > 0 ||
+    noteTags.length > 0;
+
   const addNote = useCallback(() => {
     const trimmed = text.trim();
     if (!trimmed) return;
-    const color =
-      NOTE_COLORS[Math.floor(Math.random() * NOTE_COLORS.length)].name;
+    const color = NOTE_COLORS[Math.floor(Math.random() * NOTE_COLORS.length)].name;
 
-    // extract any #hashtags directly in text
     const extracted = (trimmed.match(/#[a-zA-Z0-9_\u0600-\u06FF-]+/g) || []).map((t) =>
       t.slice(1).trim(),
     );
     const finalTags = Array.from(new Set([...noteTags, ...extracted]));
 
-    addNoteApi({
+    void addNoteApi({
       text: trimmed,
       color,
       priority,
@@ -149,6 +199,7 @@ function AppShell({ signOut }: { signOut: () => void }) {
     setDueTime("");
     setNoteTags([]);
     setTagInput("");
+    setComposerExpanded(false);
   }, [text, priority, dueDate, dueTime, noteTags, addNoteApi]);
 
   const editNote = useCallback(
@@ -160,7 +211,7 @@ function AppShell({ signOut }: { signOut: () => void }) {
       newDueTime?: string,
       newTags?: string[],
     ) => {
-      editNoteApi(id, {
+      void editNoteApi(id, {
         text: newText,
         priority: newPriority !== undefined ? newPriority || null : undefined,
         dueDate: newDueDate !== undefined ? toISO(newDueDate, newDueTime) || null : undefined,
@@ -171,15 +222,18 @@ function AppShell({ signOut }: { signOut: () => void }) {
   );
 
   const deleteNote = useCallback(
-    (id: number) => deleteNoteApi(id),
-    [deleteNoteApi],
+    (id: number) => {
+      if (focusedNoteId === id) setFocusedNoteId(null);
+      void deleteNoteApi(id);
+    },
+    [deleteNoteApi, focusedNoteId],
   );
 
   const togglePin = useCallback(
     (id: number) => {
       const note = notes.find((n) => n.id === id);
       if (note) {
-        editNoteApi(id, { pinned: !note.pinned });
+        void editNoteApi(id, { pinned: !note.pinned });
       }
     },
     [notes, editNoteApi],
@@ -187,20 +241,21 @@ function AppShell({ signOut }: { signOut: () => void }) {
 
   const handleReorder = useCallback(
     (orderedIds: number[]) => {
-      reorderNotesApi(orderedIds);
+      void reorderNotesApi(orderedIds);
     },
     [reorderNotesApi],
   );
 
+  const handleFocusNote = useCallback((id: number) => {
+    setFocusedNoteId(id);
+    setActivePanel("timer");
+  }, []);
+
   const filtered = useMemo(() => {
     let list = notes;
-
-    // tag filter
     if (selectedTag) {
       list = list.filter((n) => n.tags && n.tags.includes(selectedTag));
     }
-
-    // search filter
     if (debouncedSearch) {
       const q = debouncedSearch.toLowerCase();
       list = list.filter(
@@ -209,187 +264,313 @@ function AppShell({ signOut }: { signOut: () => void }) {
           (n.tags && n.tags.some((t) => t.toLowerCase().includes(q))),
       );
     }
-
     return [...list].sort((a, b) => {
       if (a.pinned && !b.pinned) return -1;
       if (!a.pinned && b.pinned) return 1;
-      return 0; // stable: preserve custom drag order within groups
+      return 0;
     });
   }, [notes, debouncedSearch, selectedTag]);
 
-  if (!hydrated) return <AppLoadingScreen />;
+  const visibleTags = showAllTags ? allTags : allTags.slice(0, MAX_COLLAPSED_TAGS);
+  const hiddenTagCount = Math.max(0, allTags.length - MAX_COLLAPSED_TAGS);
 
   return (
     <div className="flex min-h-svh flex-col bg-background">
-      <header className="sticky top-0 z-50 border-b border-border bg-card">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-          <div className="min-w-0 flex items-center gap-2.5">
-            <AppIcon className="h-5 w-5 shrink-0" />
-            <span className="text-sm font-semibold tracking-tight text-foreground">
-              Notes
-            </span>
-            {user?.name && (
-              <span className="hidden truncate rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground sm:inline-block">
-                {user.name}
+      <header className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2 sm:px-6 sm:py-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <AppIcon className="h-6 w-6 shrink-0" />
+            <span className="text-sm font-semibold tracking-tight text-foreground">Flux</span>
+            {isOffline && (
+              <span
+                className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                title="Notes and focus sessions are stored locally on this device"
+              >
+                <WifiOff className="h-3 w-3 shrink-0" />
+                <span className="hidden xs:inline sm:inline">Local only</span>
               </span>
             )}
           </div>
+
           <div className="flex shrink-0 items-center gap-1">
+            <PomodoroTimer
+              open={activePanel === "timer"}
+              onOpenChange={(v) => setActivePanel(v ? "timer" : null)}
+              notes={notes}
+              focusedNoteId={focusedNoteId}
+              onFocusedNoteChange={setFocusedNoteId}
+            />
+            <AmbientSoundPlayer
+              open={activePanel === "sound"}
+              onOpenChange={(v) => setActivePanel(v ? "sound" : null)}
+            />
+            <PomodoroStats
+              open={activePanel === "stats"}
+              onOpenChange={(v) => setActivePanel(v ? "stats" : null)}
+              notes={notes}
+            />
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => setShowTrash(true)}
-              className="relative h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                setActivePanel(null);
+                setShowTrash(true);
+              }}
+              aria-label={trash.length > 0 ? `Trash (${trash.length} items)` : "Trash"}
+              className="relative h-10 w-10 sm:h-8 sm:w-8 rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground"
               title="Trash"
             >
               <Trash2 className="h-4 w-4" />
               {trash.length > 0 && (
-                <span className="tabular-nums absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-semibold leading-none text-white">
+                <span className="tabular-nums absolute right-0.5 top-0.5 sm:-right-0.5 sm:-top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-destructive-foreground">
                   {trash.length}
                 </span>
               )}
             </Button>
-            <AmbientSoundPlayer />
-            <PomodoroTimer />
-            <PomodoroStats />
+
             <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
-            {user?.isAdmin && (
-              <Button variant="ghost" size="icon" onClick={() => setShowUsers(true)} className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground" title="Users">
-                <Shield className="h-4 w-4" />
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setShowAccount(true)}
-              className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground"
-              title="Account"
-            >
-              <UserRound className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setShowSignOut(true)}
-              className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground"
-              title="Sign out"
-            >
-              <LogOut className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={toggle}
-              className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground"
-              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            >
-              {theme === "dark" ? (
-                <Sun className="h-4 w-4" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )}
-            </Button>
+
+            {/* Consolidated User / Preferences Menu */}
+            <BaseMenu.Root>
+              <BaseMenu.Trigger
+                render={
+                  <Button
+                    variant="ghost"
+                    aria-label="Account and preferences"
+                    className="h-10 min-w-10 gap-1.5 rounded-lg px-2 sm:h-8 sm:min-w-0 sm:px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+                  >
+                    <UserRound className="h-4 w-4 shrink-0" />
+                    {user?.name && (
+                      <span className="hidden max-w-24 truncate sm:inline">{user.name}</span>
+                    )}
+                    <ChevronDown className="hidden h-3.5 w-3.5 opacity-60 sm:inline" />
+                  </Button>
+                }
+              />
+              <BaseMenu.Portal>
+                <BaseMenu.Positioner align="end" sideOffset={8} className="z-50">
+                  <BaseMenu.Popup className="min-w-48 overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-xl outline-none transition-all duration-150 data-starting-style:scale-[0.98] data-starting-style:opacity-0 data-ending-style:scale-[0.98] data-ending-style:opacity-0">
+                    <div className="px-2.5 py-2 border-b border-border/60 mb-1">
+                      <p className="truncate text-xs font-semibold text-foreground">
+                        {user?.name || "Workspace"}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {isOffline ? "Offline · saved on this device" : "Synced account"}
+                      </p>
+                    </div>
+
+                    {!isOffline && (
+                      <BaseMenu.Item
+                        onClick={() => {
+                          setActivePanel(null);
+                          setShowAccount(true);
+                        }}
+                        className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground outline-none data-highlighted:bg-muted"
+                      >
+                        <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
+                        Account settings
+                      </BaseMenu.Item>
+                    )}
+
+                    {user?.isAdmin && (
+                      <BaseMenu.Item
+                        onClick={() => {
+                          setActivePanel(null);
+                          setShowUsers(true);
+                        }}
+                        className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground outline-none data-highlighted:bg-muted"
+                      >
+                        <Shield className="h-3.5 w-3.5 text-muted-foreground" />
+                        Manage users
+                      </BaseMenu.Item>
+                    )}
+
+                    <BaseMenu.Item
+                      onClick={onToggleTheme}
+                      className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground outline-none data-highlighted:bg-muted"
+                    >
+                      {theme === "dark" ? (
+                        <Sun className="h-3.5 w-3.5 text-muted-foreground" />
+                      ) : (
+                        <Moon className="h-3.5 w-3.5 text-muted-foreground" />
+                      )}
+                      {theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                    </BaseMenu.Item>
+
+                    <BaseMenu.Separator className="my-1 h-px bg-border/60" />
+
+                    <BaseMenu.Item
+                      onClick={() => {
+                        setActivePanel(null);
+                        setShowSignOut(true);
+                      }}
+                      className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-destructive outline-none data-highlighted:bg-destructive/10"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      Sign out
+                    </BaseMenu.Item>
+                  </BaseMenu.Popup>
+                </BaseMenu.Positioner>
+              </BaseMenu.Portal>
+            </BaseMenu.Root>
           </div>
         </div>
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6 sm:py-6">
-        {/* Streamlined Note Composer */}
-        <section aria-label="New note" className="mb-5 rounded-xl border border-border bg-card p-3 shadow-xs sm:p-3.5">
-          <div className="flex items-center gap-2">
-            <Input
-              placeholder="Write a note... (use #tag to categorize)"
+        {syncError && (
+          <div
+            role="status"
+            className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200"
+          >
+            <span>{syncError}</span>
+            <button
+              type="button"
+              onClick={clearSyncError}
+              aria-label="Dismiss sync notice"
+              className="rounded p-1 hover:bg-amber-500/15"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Streamlined Multi-Line Note Composer with Progressive Metadata */}
+        <section
+          aria-label="New note"
+          className="mb-5 rounded-xl border border-border bg-card p-3 shadow-xs transition-colors focus-within:border-ring sm:p-3.5"
+        >
+          <div className="flex items-start gap-2">
+            <AutoTextarea
+              ref={composerRef}
+              minRows={1}
+              maxHeight={200}
+              placeholder="Write a note... (#tag or Markdown)"
+              aria-label="Write a new note"
               value={text}
+              onFocus={() => setComposerExpanded(true)}
               onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && addNote()}
-              className="h-9 flex-1 border-transparent bg-transparent px-1.5 text-sm shadow-none focus-visible:border-border focus-visible:bg-background/60 focus-visible:ring-0"
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  addNote();
+                } else if (e.key === "Enter" && !e.shiftKey && !text.includes("\n")) {
+                  e.preventDefault();
+                  addNote();
+                }
+              }}
+              className="min-h-10 sm:min-h-9 flex-1 border-transparent bg-transparent px-1.5 py-2 text-sm shadow-none focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent"
             />
-            <Button onClick={addNote} disabled={!text.trim()} className="h-9 px-3.5">
-              <Plus className="h-4 w-4" />
-              Add note
-            </Button>
-          </div>
-
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border/60 pt-2.5">
-            <div className="flex items-center gap-1">
-              <span className="mr-0.5 text-[11px] font-medium text-muted-foreground">Priority</span>
-              {(["low", "medium", "high"] as Priority[]).map((p) => {
-                const sel = priority === p;
-                const b = PRIORITY_BADGE[p];
-                return (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setPriority((prev) => (prev === p ? undefined : p))}
-                    className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                      sel
-                        ? `${b.className} ring-1 ring-current/30`
-                        : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    }`}
-                  >
-                    {b.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <span className="hidden h-3.5 w-px bg-border sm:inline-block" aria-hidden="true" />
-
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-medium text-muted-foreground">Due</span>
-              <input
-                type="date"
-                value={dueDate}
-                onChange={(e) => { setDueDate(e.target.value); if (!e.target.value) setDueTime(""); }}
-                className="h-7 w-32 rounded-md border border-border bg-background px-2 text-[11px] text-foreground focus:border-ring focus:outline-none"
-              />
-              {dueDate && <TimeChips value={dueTime} onChange={setDueTime} />}
-            </div>
-
-            <span className="hidden h-3.5 w-px bg-border sm:inline-block" aria-hidden="true" />
-
-            <div className="flex flex-wrap items-center gap-1">
-              <span className="mr-0.5 text-[11px] font-medium text-muted-foreground">Tags</span>
-              {noteTags.map((t) => (
-                <span
-                  key={t}
-                  className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
+            <div className="flex shrink-0 items-center gap-1 pt-0.5">
+              {!showComposerMeta && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setComposerExpanded(true)}
+                  aria-label="Show note priority, due date, and tags"
+                  title="Priority, due date, and tags"
+                  className="h-10 w-10 sm:h-9 sm:w-9 text-muted-foreground hover:text-foreground"
                 >
-                  #{t}
-                  <button
-                    type="button"
-                    onClick={() => setNoteTags((prev) => prev.filter((x) => x !== t))}
-                    className="text-primary/70 hover:text-destructive"
-                  >
-                    <X className="h-2.5 w-2.5" />
-                  </button>
-                </span>
-              ))}
-              <input
-                type="text"
-                placeholder="+tag"
-                value={tagInput}
-                onChange={(e) => setTagInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    const clean = tagInput.trim().replace(/^#/, "");
-                    if (clean && !noteTags.includes(clean)) {
-                      setNoteTags((prev) => [...prev, clean]);
-                    }
-                    setTagInput("");
-                  }
-                }}
-                className="h-6 w-16 rounded-md border border-border bg-background px-1.5 text-[11px] text-foreground focus:border-ring focus:outline-none"
-              />
+                  <SlidersHorizontal className="h-4 w-4" />
+                </Button>
+              )}
+              <Button onClick={addNote} disabled={!text.trim()} className="h-10 sm:h-9 px-3.5">
+                <Plus className="h-4 w-4" />
+                <span className="hidden xs:inline sm:inline">Add note</span>
+              </Button>
             </div>
-
-            {text.length > 0 && (
-              <span className="tabular-nums ml-auto text-[11px] text-muted-foreground">
-                {text.length} char{text.length !== 1 && "s"}
-              </span>
-            )}
           </div>
+
+          {showComposerMeta && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border/60 pt-2.5">
+              <div className="flex items-center gap-1">
+                <span className="mr-0.5 text-xs font-medium text-muted-foreground">Priority</span>
+                {(["low", "medium", "high"] as Priority[]).map((p) => {
+                  const sel = priority === p;
+                  const b = PRIORITY_BADGE[p];
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      aria-pressed={sel}
+                      onClick={() => setPriority((prev) => (prev === p ? undefined : p))}
+                      className={`min-h-8 sm:min-h-7 rounded-md px-2.5 py-0.5 text-xs font-medium transition-colors ${
+                        sel
+                          ? `${b.className} ring-1 ring-current/30`
+                          : "bg-muted text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {b.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <span className="hidden h-3.5 w-px bg-border sm:inline-block" aria-hidden="true" />
+
+              <div className="flex items-center gap-1.5">
+                <label htmlFor="composer-due" className="text-xs font-medium text-muted-foreground">
+                  Due
+                </label>
+                <input
+                  id="composer-due"
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => {
+                    setDueDate(e.target.value);
+                    if (!e.target.value) setDueTime("");
+                  }}
+                  className="h-8 sm:h-7 w-34 rounded-md border border-input bg-background/70 px-2 text-xs text-foreground focus:border-ring focus:outline-none dark:bg-muted/70"
+                />
+                {dueDate && <TimeChips value={dueTime} onChange={setDueTime} />}
+              </div>
+
+              <span className="hidden h-3.5 w-px bg-border sm:inline-block" aria-hidden="true" />
+
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="mr-0.5 text-xs font-medium text-muted-foreground">Tags</span>
+                {noteTags.map((t) => (
+                  <span
+                    key={t}
+                    className="inline-flex items-center gap-1 rounded-md bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary"
+                  >
+                    #{t}
+                    <button
+                      type="button"
+                      aria-label={`Remove tag ${t}`}
+                      onClick={() => setNoteTags((prev) => prev.filter((x) => x !== t))}
+                      className="text-primary/70 hover:text-destructive"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+                <input
+                  type="text"
+                  placeholder="+tag"
+                  aria-label="Add tag"
+                  value={tagInput}
+                  onChange={(e) => setTagInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      const clean = tagInput.trim().replace(/^#/, "");
+                      if (clean && !noteTags.includes(clean)) {
+                        setNoteTags((prev) => [...prev, clean]);
+                      }
+                      setTagInput("");
+                    }
+                  }}
+                  className="h-8 sm:h-7 w-20 rounded-md border border-input bg-background/70 px-2 text-xs text-foreground focus:border-ring focus:outline-none dark:bg-muted/70"
+                />
+              </div>
+
+              <span className="ml-auto hidden text-[11px] text-muted-foreground lg:inline">
+                {text.includes("\n") ? "Ctrl/⌘+Enter to save" : "Shift+Enter for new line"}
+              </span>
+            </div>
+          )}
         </section>
 
         {/* Workspace Filter & View Bar */}
@@ -397,11 +578,23 @@ function AppShell({ signOut }: { signOut: () => void }) {
           <div className="relative flex-1 sm:max-w-sm">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search notes or #tags..."
+              ref={searchRef}
+              placeholder="Search notes or #tags... (/)"
+              aria-label="Search notes or tags"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="h-9 border-border bg-card pl-9 text-sm"
+              className="bg-card pl-9 pr-9 text-sm"
             />
+            {search.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
 
           <div className="flex items-center justify-between gap-3 sm:justify-end">
@@ -416,7 +609,11 @@ function AppShell({ signOut }: { signOut: () => void }) {
               )}
             </div>
 
-            <div className="flex items-center gap-0.5 rounded-lg border border-border bg-muted/60 p-0.5">
+            <div
+              role="group"
+              aria-label="Notes layout view"
+              className="flex items-center gap-0.5 rounded-lg border border-border bg-muted p-0.5"
+            >
               {(
                 [
                   { key: "grid", label: "Grid", Icon: LayoutGrid },
@@ -427,9 +624,10 @@ function AppShell({ signOut }: { signOut: () => void }) {
                 <button
                   key={key}
                   type="button"
+                  aria-pressed={view === key}
                   onClick={() => setView(key)}
                   title={`${label} view`}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  className={`inline-flex min-h-9 sm:min-h-7 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                     view === key
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -443,48 +641,65 @@ function AppShell({ signOut }: { signOut: () => void }) {
           </div>
         </div>
 
-        {/* Tag filter pills */}
+        {/* Collapsible Tag Filter Row */}
         {allTags.length > 0 && (
           <div className="mb-5 flex flex-wrap items-center gap-1.5">
             <button
               type="button"
+              aria-pressed={selectedTag === null}
               onClick={() => setSelectedTag(null)}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`min-h-8 sm:min-h-7 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 selectedTag === null
                   ? "bg-primary text-primary-foreground"
-                  : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  : "bg-muted text-muted-foreground hover:text-foreground"
               }`}
             >
               All
             </button>
-            {allTags.map(([tag, count]) => (
+            {visibleTags.map(([tag, count]) => (
               <button
                 key={tag}
                 type="button"
+                aria-pressed={selectedTag === tag}
                 onClick={() => setSelectedTag((prev) => (prev === tag ? null : tag))}
-                className={`tabular-nums inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`tabular-nums inline-flex min-h-8 sm:min-h-7 items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                   selectedTag === tag
                     ? "bg-primary text-primary-foreground"
-                    : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    : "bg-muted text-muted-foreground hover:text-foreground"
                 }`}
               >
                 <span>#{tag}</span>
-                <span className="opacity-65 text-[11px]">{count}</span>
+                <span className="text-[11px] opacity-75">{count}</span>
               </button>
             ))}
+            {hiddenTagCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowAllTags((v) => !v)}
+                className="min-h-8 sm:min-h-7 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                {showAllTags ? "Show fewer" : `+${hiddenTagCount} more`}
+              </button>
+            )}
           </div>
         )}
 
         {notes.length === 0 && !debouncedSearch ? (
           <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 px-6 py-16 text-center">
-            <Inbox className="mb-3 h-7 w-7 text-muted-foreground/60" />
+            <Inbox className="mb-3 h-7 w-7 text-muted-foreground" />
             <p className="text-sm font-medium text-foreground">No notes yet</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Type above and press Enter to capture your first note, or add #tags to organize.
+            <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+              Write your first note above (press <kbd className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-[10px]">n</kbd> anytime), add #tags, and launch a Focus session straight from any card.
             </p>
           </div>
         ) : (
-          <Suspense fallback={<div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>}>
+          <Suspense
+            fallback={
+              <div className="flex justify-center py-20">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            }
+          >
             <NotesGrid
               notes={filtered}
               onDelete={deleteNote}
@@ -492,6 +707,8 @@ function AppShell({ signOut }: { signOut: () => void }) {
               onTogglePin={togglePin}
               onToggleComplete={toggleComplete}
               onSelectTag={(t) => setSelectedTag((prev) => (prev === t ? null : t))}
+              onFocusNote={handleFocusNote}
+              activeFocusNoteId={focusedNoteId}
               onReorder={handleReorder}
               timeOnNote={timeOnNote}
               view={view}
@@ -500,46 +717,51 @@ function AppShell({ signOut }: { signOut: () => void }) {
         )}
       </main>
 
-      {showUsers && user?.isAdmin && <UsersModal onClose={() => setShowUsers(false)} />}
-      {showAccount && (
-        <AccountModal
-          user={user}
-          onUserUpdated={updateUser}
-          onTokenRefreshed={refreshToken}
-          onClose={() => setShowAccount(false)}
-        />
-      )}
-      {showTrash && (
-        <TrashModal
-          trash={trash}
-          onRestore={restoreNote}
-          onDelete={deleteNotePermanent}
-          onClose={() => setShowTrash(false)}
-        />
-      )}
-      {showSignOut && (
-        <ConfirmModal
-          title="Sign out"
-          description="Did you really want to sign out?"
-          confirmLabel="Sign out"
-          onConfirm={() => {
-            setShowSignOut(false);
-            signOut();
-          }}
-          onClose={() => setShowSignOut(false)}
-        />
-      )}
+      {user?.isAdmin && showUsers && <UsersModal open onClose={() => setShowUsers(false)} />}
 
+      <AccountModal
+        open={showAccount}
+        user={user}
+        onUserUpdated={updateUser}
+        onTokenRefreshed={refreshToken}
+        onClose={() => setShowAccount(false)}
+      />
+
+      <TrashModal
+        open={showTrash}
+        trash={trash}
+        onRestore={restoreNote}
+        onDelete={deleteNotePermanent}
+        onClose={() => setShowTrash(false)}
+      />
+
+      <ConfirmModal
+        open={showSignOut}
+        title="Sign out of Flux?"
+        description={
+          isOffline
+            ? "Your local notes and focus stats will stay saved on this device."
+            : "Your notes remain safely synced to your account."
+        }
+        confirmLabel="Sign out"
+        onConfirm={() => {
+          setShowSignOut(false);
+          signOut();
+        }}
+        onClose={() => setShowSignOut(false)}
+      />
     </div>
   );
 }
 
 function AccountModal({
+  open,
   user,
   onUserUpdated,
   onClose,
   onTokenRefreshed,
 }: {
+  open: boolean;
   user: { id: number; name: string; isAdmin?: boolean } | null;
   onUserUpdated: (patch: { name?: string; isAdmin?: boolean }) => void;
   onClose: () => void;
@@ -582,7 +804,6 @@ function AccountModal({
     setMsg(null);
     try {
       const res = await changePassword(pwCurrent, pwNew);
-      // Keep the user signed in by swapping to the fresh token issued for the new version.
       if (res?.token) onTokenRefreshed(res.token);
       setPwCurrent("");
       setPwNew("");
@@ -596,163 +817,225 @@ function AccountModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40" onClick={onClose}>
-      <div
-        className="mx-auto mt-16 w-[min(100%-2rem,30rem)] max-h-[85vh] overflow-y-auto rounded-xl border border-border bg-card shadow-lg"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-border px-5 py-4">
-          <h2 className="flex items-center gap-2 text-lg font-semibold">
-            <UserRound className="h-5 w-5 text-muted-foreground" />
-            Account
-          </h2>
-          <Button variant="ghost" size="icon" onClick={onClose} className="h-7 w-7 text-muted-foreground">
-            <X className="h-4 w-4" />
-          </Button>
+    <AppDialog
+      open={open}
+      onOpenChange={(v) => !v && onClose()}
+      align="top"
+      contentClassName="max-w-md max-h-[85vh] overflow-y-auto"
+    >
+      <div className="flex items-center justify-between border-b border-border px-5 py-4">
+        <AppDialogTitle className="flex items-center gap-2 text-base font-semibold text-foreground">
+          <UserRound className="h-4 w-4 text-muted-foreground" />
+          Account settings
+        </AppDialogTitle>
+        <AppDialogClose
+          aria-label="Close account settings"
+          className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <X className="h-4 w-4" />
+        </AppDialogClose>
+      </div>
+
+      <div className="space-y-6 px-5 py-5">
+        {msg && (
+          <div
+            role="status"
+            className={`rounded-lg border px-3 py-2 text-xs ${
+              msg.kind === "ok"
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                : "border-destructive/40 bg-destructive/10 text-destructive"
+            }`}
+          >
+            {msg.text}
+          </div>
+        )}
+
+        <div className="space-y-2.5">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <UserRound className="h-4 w-4 text-muted-foreground" />
+            Change username
+          </h3>
+          <Input
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder="New username"
+            aria-label="New username"
+          />
+          <Input
+            type="password"
+            value={passcodeForUser}
+            onChange={(e) => setPasscodeForUser(e.target.value)}
+            placeholder="Current passcode"
+            aria-label="Current passcode for username change"
+          />
+          <div className="flex justify-end">
+            <Button onClick={saveUsername} disabled={busy}>
+              Save username
+            </Button>
+          </div>
         </div>
 
-        <div className="space-y-6 px-5 py-5">
-          {msg && (
-            <div
-              className={`rounded-lg border px-3 py-2 text-sm ${
-                msg.kind === "ok"
-                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  : "border-destructive/40 bg-destructive/10 text-destructive"
-              }`}
-            >
-              {msg.text}
-            </div>
-          )}
+        <div className="h-px bg-border" />
 
-          {/* Change username */}
-          <div className="space-y-2">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <UserRound className="h-4 w-4 text-muted-foreground" />
-              Change username
-            </h3>
-            <Input
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="New username"
-              className="border-border bg-background/70"
-            />
-            <Input
-              type="password"
-              value={passcodeForUser}
-              onChange={(e) => setPasscodeForUser(e.target.value)}
-              placeholder="Current passcode"
-              className="border-border bg-background/70"
-            />
-            <div className="flex justify-end">
-              <Button onClick={saveUsername} disabled={busy} className="bg-foreground text-primary-foreground hover:bg-foreground/90">
-                Save username
-              </Button>
-            </div>
-          </div>
-
-          <div className="h-px bg-border" />
-
-          {/* Change password */}
-          <div className="space-y-2">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <KeyRound className="h-4 w-4 text-muted-foreground" />
-              Change passcode
-            </h3>
-            <Input
-              type="password"
-              value={pwCurrent}
-              onChange={(e) => setPwCurrent(e.target.value)}
-              placeholder="Current passcode"
-              className="border-border bg-background/70"
-            />
-            <Input
-              type="password"
-              value={pwNew}
-              onChange={(e) => setPwNew(e.target.value)}
-              placeholder="New passcode (4+ chars)"
-              className="border-border bg-background/70"
-            />
-            <Input
-              type="password"
-              value={pwConfirm}
-              onChange={(e) => setPwConfirm(e.target.value)}
-              placeholder="Confirm new passcode"
-              className="border-border bg-background/70"
-            />
-            <div className="flex justify-end">
-              <Button onClick={savePassword} disabled={busy} className="bg-foreground text-primary-foreground hover:bg-foreground/90">
-                Save passcode
-              </Button>
-            </div>
+        <div className="space-y-2.5">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <KeyRound className="h-4 w-4 text-muted-foreground" />
+            Change passcode
+          </h3>
+          <Input
+            type="password"
+            value={pwCurrent}
+            onChange={(e) => setPwCurrent(e.target.value)}
+            placeholder="Current passcode"
+            aria-label="Current passcode"
+          />
+          <Input
+            type="password"
+            value={pwNew}
+            onChange={(e) => setPwNew(e.target.value)}
+            placeholder="New passcode (4+ chars)"
+            aria-label="New passcode"
+          />
+          <Input
+            type="password"
+            value={pwConfirm}
+            onChange={(e) => setPwConfirm(e.target.value)}
+            placeholder="Confirm new passcode"
+            aria-label="Confirm new passcode"
+          />
+          <div className="flex justify-end">
+            <Button onClick={savePassword} disabled={busy}>
+              Save passcode
+            </Button>
           </div>
         </div>
       </div>
-    </div>
+    </AppDialog>
   );
 }
 
 function TrashModal({
+  open,
   trash,
   onRestore,
   onDelete,
   onClose,
 }: {
+  open: boolean;
   trash: readonly NoteItem[];
   onRestore: (id: number) => void;
   onDelete: (id: number) => void;
   onClose: () => void;
 }) {
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/40" onClick={onClose}>
-      <div
-        className="mx-auto mt-20 w-[min(100%-2rem,36rem)] rounded-xl border border-border bg-card shadow-lg"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-border px-5 py-4">
-          <h2 className="flex items-center gap-2 text-lg font-semibold">
-            <Inbox className="h-5 w-5 text-muted-foreground" />
-            Trash
-            <Badge variant="outline" className="ml-1">{trash.length}</Badge>
-          </h2>
-          <Button variant="ghost" size="icon" onClick={onClose} className="h-7 w-7 text-muted-foreground">
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-        <div className="max-h-[60vh] overflow-y-auto px-3 py-2">
-          {trash.length === 0 ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">Trash is empty.</p>
-          ) : (
-            trash.map((n) => (
-              <div key={n.id} className="flex items-center gap-3 border-b border-border/50 px-2 py-3 last:border-0">
+    <AppDialog
+      open={open}
+      onOpenChange={(v) => {
+        if (!v) {
+          setConfirmDeleteId(null);
+          onClose();
+        }
+      }}
+      align="top"
+      contentClassName="max-w-xl"
+    >
+      <div className="flex items-center justify-between border-b border-border px-5 py-4">
+        <AppDialogTitle className="flex items-center gap-2 text-base font-semibold text-foreground">
+          <Inbox className="h-4 w-4 text-muted-foreground" />
+          Trash
+          <Badge variant="outline" className="tabular-nums ml-1">
+            {trash.length}
+          </Badge>
+        </AppDialogTitle>
+        <AppDialogClose
+          aria-label="Close trash"
+          className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <X className="h-4 w-4" />
+        </AppDialogClose>
+      </div>
+      <div className="max-h-[60vh] overflow-y-auto px-3 py-2">
+        {trash.length === 0 ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">Trash is empty.</p>
+        ) : (
+          trash.map((n) => {
+            const confirming = confirmDeleteId === n.id;
+            return (
+              <div
+                key={n.id}
+                className="flex items-center gap-2.5 border-b border-border/50 px-2 py-3 last:border-0"
+              >
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm text-muted-foreground">{n.text || "(empty note)"}</p>
-                  <p className="text-[11px] text-muted-foreground/60">
+                  <p className="truncate text-sm text-foreground">{n.text || "(empty note)"}</p>
+                  <p className="text-xs text-muted-foreground">
                     Deleted {n.deletedAt ? new Date(n.deletedAt).toLocaleString() : ""}
                   </p>
                 </div>
-                <Button variant="outline" size="sm" onClick={() => onRestore(n.id)} className="shrink-0">
-                  <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-                  Restore
-                </Button>
-                <Button variant="ghost" size="icon" onClick={() => onDelete(n.id)} className="h-7 w-7 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" title="Delete forever">
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
+                {confirming ? (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="h-8 px-2.5 text-xs"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onClick={() => {
+                        setConfirmDeleteId(null);
+                        onDelete(n.id);
+                      }}
+                      className="h-8 px-2.5 text-xs"
+                    >
+                      Delete forever
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onRestore(n.id)}
+                      className="h-8 shrink-0"
+                    >
+                      <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                      Restore
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setConfirmDeleteId(n.id)}
+                      aria-label="Delete note permanently"
+                      className="h-8 w-8 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      title="Delete forever"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </>
+                )}
               </div>
-            ))
-          )}
-        </div>
+            );
+          })
+        )}
       </div>
-    </div>
+    </AppDialog>
   );
 }
 
 function ConfirmModal({
+  open,
   title,
   description,
   confirmLabel,
   onConfirm,
   onClose,
 }: {
+  open: boolean;
   title: string;
   description: string;
   confirmLabel: string;
@@ -760,102 +1043,128 @@ function ConfirmModal({
   onClose: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 bg-black/40">
-      <div className="mx-auto mt-20 w-[min(100%-2rem,28rem)] rounded-xl border border-border bg-card shadow-lg">
-        <div className="border-b border-border px-5 py-4">
-          <h2 className="text-lg font-semibold">{title}</h2>
-        </div>
-        <div className="px-5 py-4">
-          <p className="text-sm text-muted-foreground">{description}</p>
-        </div>
-        <div className="flex justify-end gap-2 border-t border-border px-5 py-4">
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button variant="destructive" onClick={onConfirm}>{confirmLabel}</Button>
-        </div>
+    <AppDialog
+      open={open}
+      onOpenChange={(v) => !v && onClose()}
+      contentClassName="max-w-md"
+    >
+      <div className="border-b border-border px-5 py-4">
+        <AppDialogTitle className="text-base font-semibold text-foreground">{title}</AppDialogTitle>
       </div>
-    </div>
+      <div className="px-5 py-4">
+        <AppDialogDescription className="text-sm text-muted-foreground">
+          {description}
+        </AppDialogDescription>
+      </div>
+      <div className="flex justify-end gap-2 border-t border-border px-5 py-3.5">
+        <Button variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button variant="destructive" onClick={onConfirm}>
+          {confirmLabel}
+        </Button>
+      </div>
+    </AppDialog>
   );
 }
 
-function UsersModal({ onClose }: { onClose: () => void }) {
+function UsersModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [users, setUsers] = useState<Array<{ id: number; name: string; createdAt: string; isAdmin: boolean }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
+    if (!open) return;
     let mounted = true;
     async function load() {
       const token = localStorage.getItem("token");
-      if (!token) return;
+      if (!token || token === "offline") {
+        if (mounted) {
+          setError("User management requires an online admin account.");
+          setLoading(false);
+        }
+        return;
+      }
       try {
-        const res = await fetch(`${import.meta.env.VITE_API_URL || "http://localhost:3001"}/api/admin/users`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await fetch(
+          `${import.meta.env.VITE_API_URL || "http://localhost:3001"}/api/admin/users`,
+          { headers: { Authorization: `Bearer ${token}` } },
+        );
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
-          throw new Error(body.error || "forbidden");
+          throw new Error(body.error || "You do not have permission to view users.");
         }
         const data = await res.json();
         if (mounted) setUsers(data);
       } catch (err) {
-        if (mounted) setError(err instanceof Error ? err.message : "forbidden");
+        if (mounted) {
+          setError(err instanceof Error ? err.message : "Could not load users.");
+        }
       } finally {
         if (mounted) setLoading(false);
       }
     }
-    load();
+    void load();
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [open]);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40">
-      <div className="mx-auto mt-6 w-[min(100%-1rem,56rem)] rounded-xl border border-border bg-card shadow-lg sm:mt-10">
-        <div className="flex items-center justify-between border-b border-border px-5 py-4">
-          <div className="flex items-center gap-3">
-            <AppIcon className="h-8 w-8" />
-            <h2 className="text-lg font-semibold">Users</h2>
-          </div>
-          <Button variant="ghost" size="icon" onClick={onClose} className="h-8 w-8">
-            <X className="h-4 w-4" />
-          </Button>
+    <AppDialog
+      open={open}
+      onOpenChange={(v) => !v && onClose()}
+      align="top"
+      contentClassName="max-w-4xl"
+    >
+      <div className="flex items-center justify-between border-b border-border px-5 py-4">
+        <div className="flex items-center gap-2.5">
+          <AppIcon className="h-7 w-7" />
+          <AppDialogTitle className="text-base font-semibold text-foreground">Users</AppDialogTitle>
         </div>
-        <div className="max-h-[70vh] overflow-auto p-5">
-          {loading ? (
-            <p className="text-sm text-muted-foreground">Loading users...</p>
-          ) : error ? (
-            <p className="text-sm text-rose-500">{error}</p>
-          ) : (
-            <div className="overflow-hidden rounded-xl border border-border bg-background">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-border bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-3">ID</th>
-                    <th className="px-4 py-3">Name</th>
-                    <th className="px-4 py-3">Role</th>
-                    <th className="px-4 py-3">Created</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {users.map((u) => (
-                    <tr key={u.id} className="border-b border-border/60 last:border-b-0">
-                      <td className="px-4 py-3">{u.id}</td>
-                      <td className="px-4 py-3 font-medium">{u.name}</td>
-                      <td className="px-4 py-3">
-                        <Badge variant={u.isAdmin ? "default" : "secondary"} className="text-[10px]">
-                          {u.isAdmin ? "Admin" : "User"}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground">{new Date(u.createdAt).toLocaleString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        <AppDialogClose
+          aria-label="Close users panel"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <X className="h-4 w-4" />
+        </AppDialogClose>
       </div>
-    </div>
+      <div className="max-h-[70vh] overflow-auto p-5">
+        {loading ? (
+          <p className="text-sm text-muted-foreground">Loading users...</p>
+        ) : error ? (
+          <p role="alert" className="text-sm text-destructive">{error}</p>
+        ) : (
+          <div className="overflow-hidden rounded-xl border border-border bg-background">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-border bg-muted/60 text-xs uppercase tracking-wide text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3">ID</th>
+                  <th className="px-4 py-3">Name</th>
+                  <th className="px-4 py-3">Role</th>
+                  <th className="px-4 py-3">Created</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((u) => (
+                  <tr key={u.id} className="border-b border-border/60 last:border-b-0">
+                    <td className="tabular-nums px-4 py-3">{u.id}</td>
+                    <td className="px-4 py-3 font-medium">{u.name}</td>
+                    <td className="px-4 py-3">
+                      <Badge variant={u.isAdmin ? "default" : "secondary"} className="text-[11px]">
+                        {u.isAdmin ? "Admin" : "User"}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground">
+                      {new Date(u.createdAt).toLocaleString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </AppDialog>
   );
 }

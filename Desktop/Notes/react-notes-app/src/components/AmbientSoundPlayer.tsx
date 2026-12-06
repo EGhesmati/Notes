@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
-import { createPortal } from "react-dom";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { AppDialog, AppDialogTitle, AppDialogDescription, AppDialogClose } from "@/components/ui/dialog";
 import {
   Headphones,
   Volume2,
@@ -16,7 +16,6 @@ import {
   X,
 } from "lucide-react";
 import { ambientSound, AMBIENT_SOUND_OPTIONS, type AmbientSoundType } from "@/lib/ambient-sound";
-import { motion, AnimatePresence } from "framer-motion";
 
 const SOUND_ICONS: Record<AmbientSoundType, React.ReactNode> = {
   none: <VolumeX className="h-4 w-4" />,
@@ -27,24 +26,29 @@ const SOUND_ICONS: Record<AmbientSoundType, React.ReactNode> = {
   campfire: <Flame className="h-4 w-4" />,
 };
 
-export function AmbientSoundPlayer() {
-  const [open, setOpen] = useState(false);
+const SOUND_SHORT_LABELS: Record<AmbientSoundType, string> = {
+  none: "Mute",
+  brown: "Brown Noise",
+  rain: "Gentle Rain",
+  white: "White Noise",
+  drone: "Focus Drone",
+  campfire: "Campfire",
+};
+
+export function AmbientSoundPlayer({
+  open: controlledOpen,
+  onOpenChange,
+}: {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = onOpenChange ?? setUncontrolledOpen;
+
   const [config, setConfig] = useState(() => ambientSound.getConfig());
   const [isPlaying, setIsPlaying] = useState(() => ambientSound.getIsPlaying());
 
-  // Prevent background scroll when open on mobile
-  useEffect(() => {
-    if (open) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [open]);
-
-  // Keep state synced
   const handleSelectSound = (type: AmbientSoundType) => {
     ambientSound.setSoundType(type);
     setConfig(ambientSound.getConfig());
@@ -73,159 +77,139 @@ export function AmbientSoundPlayer() {
     <>
       <Button
         variant="ghost"
-        size="icon"
-        onClick={() => setOpen(true)}
-        className={`relative h-8 w-8 rounded-lg transition-colors ${
-          isPlaying
+        onClick={() => setOpen(!open)}
+        aria-label="Ambient sound"
+        aria-expanded={open}
+        className={`h-10 min-w-10 gap-1.5 rounded-lg px-2.5 sm:h-8 sm:min-w-0 sm:px-2.5 text-xs font-medium transition-colors ${
+          isPlaying || open
             ? "bg-primary/15 text-primary"
-            : "text-muted-foreground hover:text-foreground"
+            : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
         }`}
-        title="Ambient Sound (Rain, White Noise, Focus Drone)"
+        title="Ambient sound"
       >
-        {isPlaying ? (
-          <Volume2 className="h-4 w-4" />
-        ) : (
-          <Headphones className="h-4 w-4" />
-        )}
+        {isPlaying ? <Volume2 className="h-4 w-4 shrink-0" /> : <Headphones className="h-4 w-4 shrink-0" />}
+        <span className="hidden md:inline">Sound</span>
       </Button>
 
-      {createPortal(
-        <AnimatePresence>
-          {open && (
-            <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4">
-              {/* Backdrop */}
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.16 }}
-                onClick={() => setOpen(false)}
-                className="fixed inset-0 bg-black/40"
-              />
-
-              {/* Modal Container */}
-              <motion.div
-                initial={{ opacity: 0, y: 16, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 12, scale: 0.98 }}
-                transition={{ duration: 0.18, ease: "easeOut" }}
-                className="relative z-10 w-full max-w-md rounded-t-2xl sm:rounded-xl border border-border bg-card p-5 shadow-lg sm:w-[22rem] max-h-[90vh] overflow-y-auto"
-              >
-                {/* Header */}
-                <div className="flex items-center justify-between pb-3.5 border-b border-border/50">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                      <Headphones className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <h2 className="text-sm font-semibold text-foreground">Ambient Sound</h2>
-                      <p className="text-[11px] text-muted-foreground">Focus atmospheres & noise</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleTogglePlay}
-                      className={`flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-all ${
-                        isPlaying
-                          ? "bg-sky-500 text-white shadow-sm hover:bg-sky-600"
-                          : "bg-primary text-primary-foreground hover:bg-primary/90"
-                      }`}
-                    >
-                      {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                      {isPlaying ? "Pause" : "Play"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setOpen(false)}
-                      className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                      aria-label="Close"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Atmosphere Options */}
-                <div className="py-4 space-y-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/70">
-                    Select Atmosphere
-                  </span>
-                  <div className="grid grid-cols-2 gap-2">
-                    {AMBIENT_SOUND_OPTIONS.map((opt) => {
-                      const isSelected = config.type === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => handleSelectSound(opt.id)}
-                          className={`flex items-center gap-2 rounded-xl p-3 text-left text-xs transition-all cursor-pointer min-h-[46px] ${
-                            isSelected
-                              ? "bg-primary/12 text-primary font-semibold ring-2 ring-primary/30"
-                              : "bg-muted/40 text-foreground/80 hover:bg-muted/80 hover:text-foreground"
-                          }`}
-                        >
-                          <span className={`shrink-0 ${isSelected ? "text-primary" : "text-muted-foreground"}`}>
-                            {SOUND_ICONS[opt.id]}
-                          </span>
-                          <span className="truncate">{opt.label.split(" ")[0]}</span>
-                          {isSelected && <Check className="ml-auto h-3.5 w-3.5 shrink-0 text-primary" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Volume slider */}
-                <div className="pt-3 border-t border-border/40 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-foreground/80 flex items-center gap-1.5">
-                      <Volume2 className="h-3.5 w-3.5 text-muted-foreground" />
-                      Volume
-                    </span>
-                    <span className="font-mono text-[11px] font-semibold text-foreground/80">
-                      {Math.round(config.volume * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.01"
-                    value={config.volume}
-                    onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
-                    className="w-full accent-primary h-2 bg-muted rounded-lg appearance-none cursor-pointer"
-                  />
-                </div>
-
-                {/* Timer Sync Option */}
-                <div className="pt-3 border-t border-border/40 mt-3 flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-medium text-foreground">Sync with Pomodoro</p>
-                    <p className="text-[11px] text-muted-foreground">Only play while focus timer runs</p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={config.timerOnly}
-                    onClick={handleTimerOnlyToggle}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors ${
-                      config.timerOnly ? "bg-primary" : "bg-muted"
-                    }`}
-                  >
-                    <span
-                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-background shadow-md ring-0 transition duration-200 ease-in-out mt-0.5 ml-0.5 ${
-                        config.timerOnly ? "translate-x-5" : "translate-x-0"
-                      }`}
-                    />
-                  </button>
-                </div>
-              </motion.div>
+      <AppDialog
+        open={open}
+        onOpenChange={setOpen}
+        align="sheet"
+        zIndexClass="z-[90]"
+        contentClassName="max-w-md sm:w-[23rem] max-h-[90vh] overflow-y-auto p-5"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-border/60 pb-3.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/15 text-primary">
+              <Headphones className="h-4 w-4" />
             </div>
-          )}
-        </AnimatePresence>,
-        document.body,
-      )}
+            <div>
+              <AppDialogTitle className="text-sm font-semibold text-foreground">
+                Ambient Sound
+              </AppDialogTitle>
+              <AppDialogDescription className="text-xs text-muted-foreground">
+                Focus atmospheres &amp; noise
+              </AppDialogDescription>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleTogglePlay}
+              className="flex h-9 sm:h-8 items-center gap-1.5 rounded-full bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              {isPlaying ? "Pause" : "Play"}
+            </button>
+            <AppDialogClose
+              aria-label="Close ambient sound"
+              className="flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </AppDialogClose>
+          </div>
+        </div>
+
+        {/* Atmosphere Options */}
+        <div className="space-y-2.5 py-4">
+          <span className="text-xs font-medium text-muted-foreground">Atmosphere</span>
+          <div className="grid grid-cols-2 gap-2">
+            {AMBIENT_SOUND_OPTIONS.map((opt) => {
+              const isSelected = config.type === opt.id;
+              const label = SOUND_SHORT_LABELS[opt.id] ?? opt.label;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => handleSelectSound(opt.id)}
+                  className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-xs transition-colors cursor-pointer ${
+                    isSelected
+                      ? "border-primary/50 bg-primary/15 font-semibold text-primary"
+                      : "border-border/60 bg-muted/60 text-foreground/85 hover:bg-muted hover:text-foreground"
+                  }`}
+                >
+                  <span className={`shrink-0 ${isSelected ? "text-primary" : "text-muted-foreground"}`}>
+                    {SOUND_ICONS[opt.id]}
+                  </span>
+                  <span className="truncate">{label}</span>
+                  {isSelected && <Check className="ml-auto h-3.5 w-3.5 shrink-0 text-primary" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Volume slider */}
+        <div className="space-y-2.5 border-t border-border/60 pt-3.5">
+          <div className="flex items-center justify-between text-xs">
+            <label htmlFor="ambient-volume" className="flex items-center gap-1.5 font-medium text-foreground">
+              <Volume2 className="h-3.5 w-3.5 text-muted-foreground" />
+              Volume
+            </label>
+            <span className="tabular-nums font-mono text-xs font-medium text-muted-foreground">
+              {Math.round(config.volume * 100)}%
+            </span>
+          </div>
+          <input
+            id="ambient-volume"
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            value={config.volume}
+            aria-label="Ambient sound volume"
+            onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
+            className="h-2 w-full cursor-pointer appearance-none rounded-full bg-foreground/20 accent-primary"
+          />
+        </div>
+
+        {/* Timer Sync Option */}
+        <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-border/60 pt-3.5">
+          <div>
+            <p className="text-xs font-medium text-foreground">Sync with Focus timer</p>
+            <p className="text-xs text-muted-foreground">Only play while a focus session runs</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={config.timerOnly}
+            aria-label="Sync ambient sound with focus timer"
+            onClick={handleTimerOnlyToggle}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+              config.timerOnly ? "bg-primary" : "bg-foreground/25"
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-background shadow-sm transition-transform duration-150 ${
+                config.timerOnly ? "translate-x-5.5" : "translate-x-0.5"
+              }`}
+            />
+          </button>
+        </div>
+      </AppDialog>
     </>
   );
 }

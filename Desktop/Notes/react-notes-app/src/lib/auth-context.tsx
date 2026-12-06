@@ -9,7 +9,7 @@ import {
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3001";
 
-interface User {
+export interface User {
   id: number;
   name: string;
   isAdmin?: boolean;
@@ -17,9 +17,11 @@ interface User {
 
 interface AuthContextValue {
   isLoggedIn: boolean;
+  isOffline: boolean;
   user: User | null;
   signIn: (name: string, passcode: string) => Promise<void>;
   signUp: (name: string, passcode: string) => Promise<void>;
+  continueOffline: () => void;
   signOut: () => void;
   updateUser: (patch: Partial<User>) => void;
   refreshToken: (token: string) => void;
@@ -28,7 +30,11 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function getToken(): string | null {
-  return localStorage.getItem("token");
+  try {
+    return localStorage.getItem("token");
+  } catch {
+    return null;
+  }
 }
 
 function getUser(): User | null {
@@ -43,26 +49,35 @@ function getUser(): User | null {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(getToken);
   const [user, setUser] = useState<User | null>(getUser);
+  const isOffline = token === "offline";
 
   useEffect(() => {
-    if (token) {
-      localStorage.setItem("token", token);
-    } else {
-      localStorage.removeItem("token");
+    try {
+      if (token) {
+        localStorage.setItem("token", token);
+      } else {
+        localStorage.removeItem("token");
+      }
+    } catch {
+      // ignore storage errors
     }
   }, [token]);
 
   useEffect(() => {
-    if (user) {
-      localStorage.setItem("user", JSON.stringify(user));
-    } else {
-      localStorage.removeItem("user");
+    try {
+      if (user) {
+        localStorage.setItem("user", JSON.stringify(user));
+      } else {
+        localStorage.removeItem("user");
+      }
+    } catch {
+      // ignore storage errors
     }
   }, [user]);
 
-  // Re-fetch the user profile on mount so isAdmin always reflects the DB.
+  // Re-fetch the user profile on mount so isAdmin reflects the DB (skip in offline mode).
   useEffect(() => {
-    if (!token) return;
+    if (!token || token === "offline") return;
     fetch(`${API_URL}/api/auth/me`, {
       headers: { Authorization: `Bearer ${token}` },
     })
@@ -70,62 +85,108 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((data) => {
         if (data) setUser(data.user ?? data);
       })
-      .catch(() => {/* ignore network errors — keep cached user */});
+      .catch(() => {
+        /* ignore network errors — keep cached user */
+      });
   }, [token]);
 
   const signIn = useCallback(async (name: string, passcode: string) => {
-    const res = await fetch(`${API_URL}/api/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, passcode }),
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${API_URL}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, passcode }),
+      });
+    } catch {
+      throw new Error("Could not reach the server. Check your connection or continue offline.");
+    }
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || "Invalid credentials");
+      if (res.status === 401 || res.status === 400) {
+        throw new Error(err.error || "Invalid name or passcode.");
+      }
+      throw new Error(err.error || "Sign in failed. Please try again.");
     }
     const data = await res.json();
-    localStorage.removeItem(`notes-${data.user.id}`);
+    try {
+      localStorage.removeItem(`notes-${data.user.id}`);
+    } catch {
+      // ignore
+    }
     setToken(data.token);
     setUser(data.user);
   }, []);
 
   const signUp = useCallback(async (name: string, passcode: string) => {
-    const res = await fetch(`${API_URL}/api/auth/register`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, passcode }),
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${API_URL}/api/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, passcode }),
+      });
+    } catch {
+      throw new Error("Could not reach the server. Check your connection or continue offline.");
+    }
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || "Registration failed");
+      if (res.status === 409) {
+        throw new Error(err.error || "That name is already taken.");
+      }
+      throw new Error(err.error || "Could not create account. Please try again.");
     }
     const data = await res.json();
-    // Registering with a chosen passcode signs the user in immediately.
     setToken(data.token);
     setUser(data.user);
   }, []);
 
+  const continueOffline = useCallback(() => {
+    const offlineUser: User = { id: 0, name: "offline" };
+    try {
+      localStorage.setItem("token", "offline");
+      localStorage.setItem("user", JSON.stringify(offlineUser));
+    } catch {
+      // ignore
+    }
+    setToken("offline");
+    setUser(offlineUser);
+  }, []);
+
   const signOut = useCallback(() => {
-    // clear user-scoped caches so a fresh login re-fetches from the backend
-    if (user) {
-      localStorage.removeItem(`notes-${user.id}`);
+    // Only clear remote user caches; keep local offline device notes intact.
+    if (user && !isOffline) {
+      try {
+        localStorage.removeItem(`notes-${user.id}`);
+      } catch {
+        // ignore
+      }
     }
     setToken(null);
     setUser(null);
-  }, [user]);
+  }, [user, isOffline]);
 
   const updateUser = useCallback((patch: Partial<User>) => {
     setUser((prev) => (prev ? { ...prev, ...patch } : prev));
   }, []);
 
-  // Swap in a fresh token without logging the user out (e.g. after a passcode change).
-  const refreshToken = useCallback((token: string) => {
-    setToken(token);
+  const refreshToken = useCallback((nextToken: string) => {
+    setToken(nextToken);
   }, []);
 
   return (
     <AuthContext.Provider
-      value={{ isLoggedIn: !!token, user, signIn, signUp, signOut, updateUser, refreshToken }}
+      value={{
+        isLoggedIn: !!token,
+        isOffline,
+        user,
+        signIn,
+        signUp,
+        continueOffline,
+        signOut,
+        updateUser,
+        refreshToken,
+      }}
     >
       {children}
     </AuthContext.Provider>

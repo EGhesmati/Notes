@@ -1,5 +1,4 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
-import { createPortal } from "react-dom";
 import {
   motion,
   AnimatePresence,
@@ -18,14 +17,18 @@ import {
   Settings,
   CheckCircle2,
   Trophy,
+  Link2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AppDialog, AppDialogTitle, AppDialogClose } from "@/components/ui/dialog";
+import { AppPopover, AppPopoverTitle, AppPopoverClose } from "@/components/ui/popover";
 import { useAuth } from "@/lib/auth-context";
 import { recordCompletion, usePomodoroStats, getDailyGoal, todaysFocus, getAscent, incrementAscent, resetAscent, setAscent as setAscentPoints } from "@/hooks/use-pomodoro-stats";
 import { NoteSelect } from "./NoteSelect";
 import { ClimbTimer } from "./ClimbTimer";
 import { ambientSound } from "@/lib/ambient-sound";
+import type { NoteItem } from "@/types";
 
 export type TimerPhase = "focus" | "short-break" | "long-break";
 
@@ -233,7 +236,7 @@ function DurationSetting({
               placeholder="Min"
               className="h-8 w-20 border-border bg-card text-sm"
             />
-            <span className="text-xs font-medium text-foreground/50">{suffix}</span>
+            <span className="text-xs font-medium text-muted-foreground">{suffix}</span>
           </div>
         )}
       </div>
@@ -244,10 +247,9 @@ function DurationSetting({
 function Switch({ checked }: { checked: boolean }) {
   return (
     <span
-      role="switch"
-      aria-checked={checked}
-      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
-        checked ? "bg-foreground" : "bg-foreground/15"
+      aria-hidden="true"
+      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 ${
+        checked ? "bg-primary" : "bg-foreground/25"
       }`}
     >
       <span
@@ -273,12 +275,14 @@ function ToggleRow({
   return (
     <button
       type="button"
+      role="switch"
+      aria-checked={checked}
       onClick={() => onChange(!checked)}
       className="group flex w-full items-start justify-between gap-4 py-3 text-left"
     >
       <div className="min-w-0">
-        <div className="text-sm font-semibold text-foreground/90">{title}</div>
-        <div className="mt-0.5 text-xs text-foreground/50">{description}</div>
+        <div className="text-sm font-semibold text-foreground">{title}</div>
+        <div className="mt-0.5 text-xs text-muted-foreground">{description}</div>
       </div>
       <Switch checked={checked} />
     </button>
@@ -287,20 +291,22 @@ function ToggleRow({
 
 function StepperButton({
   label,
+  ariaLabel,
   onClick,
   disabled,
 }: {
   label: string;
+  ariaLabel?: string;
   onClick: () => void;
   disabled?: boolean;
 }) {
   return (
     <button
       type="button"
-      aria-label={label}
+      aria-label={ariaLabel ?? label}
       onClick={onClick}
       disabled={disabled}
-      className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-card text-sm font-semibold text-foreground/80 transition-colors hover:border-foreground/25 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
+      className="flex h-8 w-8 items-center justify-center rounded-md border border-input bg-background/70 text-sm font-semibold text-foreground transition-colors hover:border-foreground/35 disabled:cursor-not-allowed disabled:opacity-35 dark:bg-muted/70"
     >
       {label}
     </button>
@@ -317,15 +323,15 @@ function ProgressPointsSetting({
   return (
     <div className="flex items-center justify-between gap-4 py-3">
       <div className="min-w-0">
-        <div className="text-sm font-semibold text-foreground/90">Cycle number</div>
-        <div className="mt-0.5 text-xs text-foreground/50">
-          {value} Pomodoros
+        <div className="text-sm font-semibold text-foreground">Cycle target</div>
+        <div className="mt-0.5 text-xs text-muted-foreground">
+          {value} focus session{value !== 1 && "s"} per cycle
         </div>
       </div>
       <div className="flex items-center gap-2">
-        <StepperButton label="−" disabled={value <= 1} onClick={() => onChange(value - 1)} />
+        <StepperButton label="−" ariaLabel="Decrease cycle target" disabled={value <= 1} onClick={() => onChange(value - 1)} />
         <input
-          aria-label="Cycle number"
+          aria-label="Cycle target"
           type="number"
           min={1}
           max={64}
@@ -334,9 +340,9 @@ function ProgressPointsSetting({
             const next = Number(event.target.value);
             if (Number.isFinite(next)) onChange(Math.max(1, Math.min(64, Math.round(next))));
           }}
-          className="h-8 w-12 rounded-md border border-border bg-card text-center text-sm font-semibold tabular-nums text-foreground outline-none focus:border-foreground/40"
+          className="h-8 w-12 rounded-md border border-input bg-background/70 text-center text-sm font-semibold tabular-nums text-foreground outline-none focus:border-ring dark:bg-muted/70"
         />
-        <StepperButton label="+" disabled={value >= 64} onClick={() => onChange(value + 1)} />
+        <StepperButton label="+" ariaLabel="Increase cycle target" disabled={value >= 64} onClick={() => onChange(value + 1)} />
       </div>
     </div>
   );
@@ -354,34 +360,40 @@ function SessionIndicator({
   onIncrease?: () => void;
 }) {
   const filled = Math.min(total, Math.max(0, count));
+  const pct = total > 0 ? Math.min(100, (filled / total) * 100) : 0;
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-2">
       {onDecrease ? (
         <button
           type="button"
-          aria-label="Remove cycle"
+          aria-label="Decrease cycle sessions"
           onClick={onDecrease}
           disabled={total <= 1}
-          className="flex h-4 w-4 items-center justify-center rounded text-[11px] text-foreground/40 transition-colors hover:bg-foreground/5 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+          className="flex h-7 w-7 items-center justify-center rounded-md border border-border text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
         >
           −
         </button>
       ) : null}
-      {Array.from({ length: total }, (_, i) => i).map((i) => (
-        <span
-          key={i}
-          className={`h-1.5 w-1.5 rounded-full transition-colors duration-300 ${
-            i < filled ? "bg-foreground/70" : "bg-foreground/15"
-          }`}
+      <div
+        role="progressbar"
+        aria-label="Cycle progress"
+        aria-valuenow={filled}
+        aria-valuemin={0}
+        aria-valuemax={total}
+        className="h-1.5 w-24 overflow-hidden rounded-full bg-foreground/15"
+      >
+        <div
+          className="h-full rounded-full bg-primary transition-all duration-300"
+          style={{ width: `${pct}%` }}
         />
-      ))}
+      </div>
       {onIncrease ? (
         <button
           type="button"
-          aria-label="Add cycle"
+          aria-label="Increase cycle sessions"
           onClick={onIncrease}
           disabled={total >= 64}
-          className="flex h-4 w-4 items-center justify-center rounded text-[11px] text-foreground/40 transition-colors hover:bg-foreground/5 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+          className="flex h-7 w-7 items-center justify-center rounded-md border border-border text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
         >
           +
         </button>
@@ -394,10 +406,12 @@ function SecondaryButton({
   onClick,
   icon,
   label,
+  danger = false,
 }: {
   onClick: () => void;
   icon: React.ReactNode;
   label: string;
+  danger?: boolean;
 }) {
   return (
     <motion.button
@@ -405,9 +419,13 @@ function SecondaryButton({
       onClick={onClick}
       title={label}
       aria-label={label}
-      whileTap={{ scale: 0.93, opacity: 0.7 }}
+      whileTap={{ scale: 0.94, opacity: 0.8 }}
       transition={{ type: "spring", stiffness: 500, damping: 28 }}
-      className="flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-foreground/60 transition-colors hover:bg-foreground/5 hover:text-foreground"
+      className={`flex h-9 sm:h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors ${
+        danger
+          ? "bg-destructive/15 text-destructive hover:bg-destructive/20"
+          : "text-muted-foreground hover:bg-muted hover:text-foreground"
+      }`}
     >
       {icon}
       {label}
@@ -415,8 +433,20 @@ function SecondaryButton({
   );
 }
 
-export function PomodoroTimer() {
-  const { user } = useAuth();
+export function PomodoroTimer({
+  open: controlledOpen,
+  onOpenChange,
+  notes = [],
+  focusedNoteId = null,
+  onFocusedNoteChange,
+}: {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  notes?: readonly NoteItem[];
+  focusedNoteId?: number | null;
+  onFocusedNoteChange?: (id: number | null) => void;
+}) {
+  const { user, isOffline } = useAuth();
   const userId = user?.id ?? 0;
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -427,7 +457,25 @@ export function PomodoroTimer() {
   const soundRef = useRef(true);
   const autoStartRef = useRef(false);
 
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === "function" ? next(open) : next;
+      if (onOpenChange) {
+        onOpenChange(resolved);
+      } else {
+        setUncontrolledOpen(resolved);
+      }
+    },
+    [open, onOpenChange],
+  );
+
+  const [confirmAction, setConfirmAction] = useState<"reset" | "skip" | "reset-points" | null>(null);
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | "unsupported">(() => {
+    if (typeof window === "undefined" || !("Notification" in window)) return "unsupported";
+    return Notification.permission;
+  });
 
   const [sound, _setSound] = useState<boolean>(() => {
     try {
@@ -763,9 +811,9 @@ export function PomodoroTimer() {
       recordedPartialSeconds: recordedPartialSecondsRef.current,
     });
     setPendingPartialDuration(partialElapsed);
-    setSelectedNoteId(null);
+    setSelectedNoteId(focusedNoteId ?? null);
     setNotePickerOpen(true);
-  }, [notePickerOpen]);
+  }, [notePickerOpen, focusedNoteId]);
 
   const start = useCallback(() => {
     unlockAudio();
@@ -991,6 +1039,26 @@ export function PomodoroTimer() {
   }, [customLongBreakInput, longBreakMin, changeLongBreak]);
 
   const onNotes = useCallback(async () => {
+    if (notes.length > 0) {
+      setNoteOptions(notes.map((n) => ({ id: n.id, text: n.text || "Untitled" })));
+      return;
+    }
+    try {
+      const localRaw = localStorage.getItem(`notes-${userId}`);
+      if (localRaw) {
+        const parsed = JSON.parse(localRaw) as { id: number; text?: string }[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setNoteOptions(parsed.map((n) => ({ id: n.id, text: n.text || "Untitled" })));
+          if (isOffline) return;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    if (isOffline) {
+      setNoteOptions([]);
+      return;
+    }
     try {
       const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3001";
       const res = await fetch(`${API_URL}/api/notes`, {
@@ -1000,16 +1068,25 @@ export function PomodoroTimer() {
       const data = (await res.json()) as { id: number; text?: string; title?: string }[];
       setNoteOptions(data.map((n) => ({ id: n.id, text: n.text || n.title || "Untitled" })));
     } catch {
-      // ignore
+      // keep local options
     }
-  }, []);
+  }, [notes, userId, isOffline]);
 
   useEffect(() => {
     if (notePickerOpen) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       void onNotes();
+      if (focusedNoteId !== null) {
+        setSelectedNoteId((prev) => prev ?? focusedNoteId);
+      }
     }
-  }, [notePickerOpen, onNotes]);
+  }, [notePickerOpen, onNotes, focusedNoteId]);
+
+  useEffect(() => {
+    if (!confirmAction) return;
+    const id = setTimeout(() => setConfirmAction(null), 4000);
+    return () => clearTimeout(id);
+  }, [confirmAction]);
 
   const beginCountdownRef = useRef(beginCountdown);
 
@@ -1062,20 +1139,62 @@ export function PomodoroTimer() {
 
   useEffect(() => {
     const originalTitle = document.title;
-    if (open) {
+    if (running || open) {
       const phaseLabel = PHASE_SESSION_LABEL[phase];
-      document.title = `${formatTime(secondsLeft)} · ${phaseLabel} · Pomodoro`;
+      document.title = `${formatTime(secondsLeft)} · ${phaseLabel} · Flux`;
     }
     return () => {
       document.title = originalTitle;
     };
-  }, [open, secondsLeft, phase]);
+  }, [open, running, secondsLeft, phase]);
 
   const requestNotification = useCallback(() => {
     if ("Notification" in window && Notification.permission === "default") {
-      Notification.requestPermission();
+      void Notification.requestPermission().then((perm) => setNotifPermission(perm));
     }
   }, []);
+
+  const handleResetClick = useCallback(() => {
+    if (phase === "focus" && pomodoroProgress > 0 && confirmAction !== "reset") {
+      setConfirmAction("reset");
+      return;
+    }
+    setConfirmAction(null);
+    reset();
+  }, [phase, pomodoroProgress, confirmAction, reset]);
+
+  const handleSkipClick = useCallback(() => {
+    if (phase === "focus" && pomodoroProgress > 0 && confirmAction !== "skip") {
+      setConfirmAction("skip");
+      return;
+    }
+    setConfirmAction(null);
+    skipPhase();
+  }, [phase, pomodoroProgress, confirmAction, skipPhase]);
+
+  const handleResetPointsClick = useCallback(() => {
+    if (ascent > 0 && confirmAction !== "reset-points") {
+      setConfirmAction("reset-points");
+      return;
+    }
+    setConfirmAction(null);
+    resetPoints();
+  }, [ascent, confirmAction, resetPoints]);
+
+  const focusedNote = useMemo(
+    () => (focusedNoteId !== null ? notes.find((n) => n.id === focusedNoteId) ?? null : null),
+    [notes, focusedNoteId],
+  );
+
+  const focusedNoteLabel = useMemo(() => {
+    if (!focusedNote) return null;
+    const firstLine =
+      focusedNote.text
+        .split("\n")
+        .map((l) => l.trim())
+        .find((l) => l.length > 0) ?? "";
+    return firstLine.replace(/^#{1,6}\s+/, "").replace(/^[-*+]\s+/, "").trim() || "Untitled note";
+  }, [focusedNote]);
 
   const scrollToSettings = useCallback(() => {
     settingsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1093,373 +1212,350 @@ export function PomodoroTimer() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="relative">
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => setOpen((v) => !v)}
-        className={`h-8 w-8 rounded-lg transition-colors ${
-          open
-            ? "bg-foreground/10 text-foreground"
-            : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
-        }`}
-        title="Pomodoro timer"
+      <AppPopover
+        open={open}
+        onOpenChange={setOpen}
+        contentClassName="flex max-h-[min(calc(100svh-5rem),40rem)] w-[min(calc(100vw-1.5rem),22.5rem)] flex-col"
+        trigger={
+          <Button
+            variant="ghost"
+            aria-label={running ? `Focus timer running, ${formatTime(secondsLeft)} remaining` : "Focus timer"}
+            className={`h-10 min-w-10 gap-1.5 rounded-lg px-2.5 sm:h-8 sm:min-w-0 sm:px-2.5 text-xs font-medium transition-colors ${
+              open || running
+                ? "bg-primary/15 text-primary"
+                : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+            }`}
+            title="Focus timer"
+          >
+            <Clock className="h-4 w-4 shrink-0" />
+            {running ? (
+              <span className="tabular-nums font-semibold">{formatTime(secondsLeft)}</span>
+            ) : (
+              <span className="hidden md:inline">Focus</span>
+            )}
+          </Button>
+        }
       >
-        <Clock className="h-[18px] w-[18px]" />
-      </Button>
-
-      <AnimatePresence>
-      {open && (
-        <motion.div
-          initial={{ opacity: 0, y: 10, scale: 0.985 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 6, scale: 0.99 }}
-          transition={{
-            opacity: { duration: 0.18, ease: "easeOut" },
-            y: { type: "spring", stiffness: 380, damping: 32 },
-            scale: { type: "spring", stiffness: 380, damping: 32 },
-          }}
-          className="fixed inset-x-3 top-14 z-50 mx-auto flex max-h-[calc(100svh-5rem)] max-w-sm flex-col overflow-hidden rounded-xl border border-border bg-card shadow-lg shadow-foreground/5 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-[22rem]"
-        >
-          <header className="flex shrink-0 items-center justify-between border-b border-border/50 px-5 py-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-6 w-6 items-center justify-center rounded-lg border border-border/60 bg-card text-foreground/70">
-                <Clock className="h-3 w-3" />
-              </div>
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-xs font-semibold tracking-tight text-foreground">Focus Flow</span>
-                <span className="text-[11px] text-foreground/45">Pomodoro</span>
-              </div>
+        <header className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-3">
+          <div className="flex items-center gap-2">
+            <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-primary/15 text-primary">
+              <Clock className="h-3.5 w-3.5" />
             </div>
-            <div className="flex items-center gap-0.5">
-              <div className="mr-1.5 flex min-w-16 items-center justify-end text-[11px] font-medium tabular-nums text-foreground/50">
-                <AnimatePresence mode="popLayout" initial={false}>
-                  <motion.span
-                    key={cycleInCycle + 1}
-                    initial={{ y: 8, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    exit={{ y: -8, opacity: 0 }}
-                    transition={{ duration: 0.22, ease: "easeOut" }}
-                    className="inline-block"
-                  >
-                    Session {cycleInCycle + 1}
-                  </motion.span>
-                </AnimatePresence>
-              </div>
-              <motion.button
-                type="button"
-                onClick={scrollToSettings}
-                whileTap={{ scale: 0.88 }}
-                transition={{ type: "spring", stiffness: 500, damping: 28 }}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-foreground/45 transition-colors hover:bg-foreground/5 hover:text-foreground"
-                title="Settings"
-                aria-label="Settings"
-              >
-                <Settings className="h-3.5 w-3.5" />
-              </motion.button>
-              <motion.button
-                type="button"
-                onClick={() => setOpen(false)}
-                whileTap={{ scale: 0.88 }}
-                transition={{ type: "spring", stiffness: 500, damping: 28 }}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-foreground/45 transition-colors hover:bg-foreground/5 hover:text-foreground"
-                title="Close"
-                aria-label="Close"
-              >
-                <X className="h-3.5 w-3.5" />
-              </motion.button>
+            <div className="flex items-baseline gap-1.5">
+              <AppPopoverTitle className="text-sm font-semibold tracking-tight text-foreground">
+                Focus Flow
+              </AppPopoverTitle>
+              <span className="text-xs text-muted-foreground">
+                {PHASE_SESSION_LABEL[phase]}
+              </span>
             </div>
-          </header>
+          </div>
+          <div className="flex items-center gap-0.5">
+            <div className="mr-1 flex min-w-16 items-center justify-end text-xs font-medium tabular-nums text-muted-foreground">
+              Session {cycleInCycle + 1}
+            </div>
+            <button
+              type="button"
+              onClick={scrollToSettings}
+              className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title="Timer settings"
+              aria-label="Scroll to timer settings"
+            >
+              <Settings className="h-3.5 w-3.5" />
+            </button>
+            <AppPopoverClose
+              aria-label="Close focus timer"
+              className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </AppPopoverClose>
+          </div>
+        </header>
 
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {/* 1. Timer */}
-            <div className="flex flex-col items-center px-6 pt-3 pb-1">
-              <ClimbTimer
-                secondsLeft={secondsLeft}
-                duration={duration}
-                phase={phase}
-                running={running}
-                pomodoroProgress={pomodoroProgress}
-                completedPoints={ascent}
-                totalPoints={totalPoints}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {focusedNoteLabel && (
+            <div className="mx-4 mt-3 flex items-center gap-2 rounded-lg border border-primary/25 bg-primary/10 px-3 py-2 text-xs">
+              <Link2 className="h-3.5 w-3.5 shrink-0 text-primary" />
+              <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+                {focusedNoteLabel}
+              </span>
+              {onFocusedNoteChange && (
+                <button
+                  type="button"
+                  onClick={() => onFocusedNoteChange(null)}
+                  aria-label="Unlink focused note"
+                  className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-background/60 hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* 1. Timer */}
+          <div className="flex flex-col items-center px-6 pt-3 pb-1">
+            <ClimbTimer
+              secondsLeft={secondsLeft}
+              duration={duration}
+              phase={phase}
+              running={running}
+              pomodoroProgress={pomodoroProgress}
+              completedPoints={ascent}
+              totalPoints={totalPoints}
+            />
+          </div>
+
+          {/* 2. Primary control */}
+          <div className="flex flex-col items-center px-6 pt-2 pb-3">
+            <motion.button
+              type="button"
+              onClick={start}
+              title={running ? "Pause" : "Start"}
+              aria-label={running ? "Pause focus timer" : "Start focus timer"}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              transition={{ type: "spring", stiffness: 500, damping: 28 }}
+              className="flex h-12 w-full max-w-[15rem] items-center justify-center overflow-hidden rounded-full bg-primary text-sm font-semibold text-primary-foreground shadow-sm"
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={running ? "running" : "idle"}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.16, ease: "easeOut" }}
+                  className="flex items-center justify-center gap-2"
+                >
+                  {running ? (
+                    <Pause className="h-4 w-4 fill-current" />
+                  ) : (
+                    <Play className="h-4 w-4 fill-current" />
+                  )}
+                  {running ? "Pause" : "Start"}
+                </motion.span>
+              </AnimatePresence>
+            </motion.button>
+
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2.5 text-xs text-muted-foreground">
+              <SessionIndicator
+                count={cycleInCycle}
+                total={totalPoints}
+                onDecrease={() => handleTotalPointsChange(totalPoints - 1)}
+                onIncrease={() => handleTotalPointsChange(totalPoints + 1)}
+              />
+              <span className="tabular-nums whitespace-nowrap">
+                {cycleInCycle} / {totalPoints} in cycle
+              </span>
+            </div>
+          </div>
+
+          {/* 3. Compact actions */}
+          <div className="border-t border-border/60 px-4 py-2">
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              {phase === "focus" && pomodoroProgress > 0 && (
+                <SecondaryButton
+                  onClick={recordPartialFocus}
+                  icon={<Save className="h-3.5 w-3.5" />}
+                  label="Save partial"
+                />
+              )}
+              <SecondaryButton
+                onClick={handleResetClick}
+                icon={<RotateCcw className="h-3.5 w-3.5" />}
+                label={confirmAction === "reset" ? "Confirm reset?" : "Reset"}
+                danger={confirmAction === "reset"}
+              />
+              <span className="mx-0.5 h-1 w-1 rounded-full bg-border" aria-hidden="true" />
+              <SecondaryButton
+                onClick={handleSkipClick}
+                icon={<SkipForward className="h-3.5 w-3.5" />}
+                label={confirmAction === "skip" ? "Confirm skip?" : "Skip"}
+                danger={confirmAction === "skip"}
               />
             </div>
-
-            {/* 2. Primary control */}
-            <div className="flex flex-col items-center px-6 pt-2 pb-2">
-              <motion.button
-                type="button"
-                onClick={start}
-                title={running ? "Pause" : "Start"}
-                aria-label={running ? "Pause" : "Start"}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.97 }}
-                transition={{ type: "spring", stiffness: 500, damping: 28 }}
-                className="flex h-14 w-full max-w-[15rem] items-center justify-center overflow-hidden rounded-full bg-foreground text-sm font-medium text-primary-foreground shadow-sm"
-              >
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.span
-                    key={running ? "running" : "idle"}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.16, ease: "easeOut" }}
-                    className="flex items-center justify-center gap-2"
-                  >
-                    {running ? (
-                      <Pause className="h-4 w-4 fill-current" />
-                    ) : (
-                      <Play className="h-4 w-4 fill-current" />
-                    )}
-                    {running ? "Pause" : "Start"}
-                  </motion.span>
-                </AnimatePresence>
-              </motion.button>
-
-              <div className="mt-2 flex items-center gap-2 text-[10px] text-foreground/45">
-                <SessionIndicator
-                  count={cycleInCycle}
-                  total={totalPoints}
-                  onDecrease={() => handleTotalPointsChange(totalPoints - 1)}
-                  onIncrease={() => handleTotalPointsChange(totalPoints + 1)}
-                />
-                <span className="tabular-nums">
-                  {cycleInCycle} of {totalPoints} in cycle
-                </span>
-              </div>
-            </div>
-
-            {/* 3. Compact actions */}
-            <div className="border-t border-border/50 px-6 py-1.5">
-              <div className="flex items-center justify-center gap-1">
-                {phase === "focus" && pomodoroProgress > 0 && (
-                  <SecondaryButton
-                    onClick={recordPartialFocus}
-                    icon={<Save className="h-3.5 w-3.5" />}
-                    label="Save partial"
-                  />
-                )}
-                <SecondaryButton onClick={reset} icon={<RotateCcw className="h-3.5 w-3.5" />} label="Reset timer" />
-                <span className="mx-1 h-1 w-1 rounded-full bg-border" />
-                <SecondaryButton onClick={skipPhase} icon={<SkipForward className="h-3.5 w-3.5" />} label="Skip" />
-              </div>
-            </div>
-
-            <footer ref={settingsRef} className="border-t border-border/50 bg-foreground/[0.02] px-5 py-5">
-              <div className="space-y-5">
-                <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-foreground/40">
-                  <Settings className="h-3.5 w-3.5" />
-                  Settings
-                </div>
-
-                <div className="divide-y divide-border/40">
-                  <DurationSetting
-                    label="Focus"
-                    options={FOCUS_OPTIONS}
-                    value={focusMin}
-                    isCustom={isCustomFocus}
-                    customInput={customFocusInput}
-                    onChange={handleFocusChange}
-                    onCustomInputChange={handleCustomFocusChange}
-                    onCustomInputBlur={handleCustomFocusBlur}
-                    max={180}
-                  />
-                  <DurationSetting
-                    label="Short break"
-                    options={BREAK_OPTIONS}
-                    value={breakMin}
-                    isCustom={isCustomBreak}
-                    customInput={customBreakInput}
-                    onChange={handleBreakChange}
-                    onCustomInputChange={handleCustomBreakChange}
-                    onCustomInputBlur={handleCustomBreakBlur}
-                    max={60}
-                  />
-                  <DurationSetting
-                    label="Long break"
-                    options={LONG_BREAK_OPTIONS}
-                    value={longBreakMin}
-                    isCustom={isCustomLongBreak}
-                    customInput={customLongBreakInput}
-                    onChange={handleLongBreakChange}
-                    onCustomInputChange={handleCustomLongBreakChange}
-                    onCustomInputBlur={handleCustomLongBreakBlur}
-                    max={60}
-                  />
-                </div>
-
-                <div className="divide-y divide-border/40">
-                  <ToggleRow
-                    title="Auto-start next session"
-                    description="Begin the next phase automatically"
-                    checked={autoStart}
-                    onChange={setAutoStart}
-                  />
-                  <ToggleRow
-                    title="Sound alerts"
-                    description={sound ? "Chime and notification on" : "Muted"}
-                    checked={sound}
-                    onChange={setSound}
-                  />
-                  <ProgressPointsSetting value={totalPoints} onChange={handleTotalPointsChange} />
-                  <div className="flex justify-end py-2">
-                    <SecondaryButton onClick={resetPoints} icon={<RotateCcw className="h-3 w-3.5" />} label="Reset points" />
-                  </div>
-                </div>
-
-                {!("Notification" in window) || Notification.permission === "denied" ? (
-                  <button
-                    type="button"
-                    onClick={requestNotification}
-                    className="flex w-full items-center justify-between rounded-lg border border-border/60 px-3 py-2.5 text-left text-xs font-semibold text-foreground/80 transition-colors hover:bg-foreground/5"
-                  >
-                    Enable browser notifications
-                    <ChevronRight className="h-3.5 w-3.5 text-foreground/40" />
-                  </button>
-                ) : null}
-              </div>
-            </footer>
           </div>
-        </motion.div>
-      )}
-      </AnimatePresence>
 
-      {createPortal(
-          <AnimatePresence>
-            {notePickerOpen && (
-              <motion.div
-                key="note-picker"
-                className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.16 }}
-              >
-                <motion.div
-                  className="flex max-h-[calc(100dvh-2rem)] w-[min(24rem,_calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-border/60 bg-background shadow-sm sm:w-[26rem]"
-                  initial={{ opacity: 0, y: 12, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 8, scale: 0.98 }}
-                  transition={{
-                    opacity: { duration: 0.16, ease: "easeOut" },
-                    y: { type: "spring", stiffness: 380, damping: 30 },
-                    scale: { type: "spring", stiffness: 380, damping: 30 },
-                  }}
-                >
-                  <div className="flex shrink-0 items-center justify-between border-b border-border/50 px-4 py-3">
-                    <h3 className="text-sm font-semibold text-foreground">
-                      {pendingPartialDuration === null ? "Associate with Note" : "Save Focus Session"}
-                    </h3>
-                    <Button variant="ghost" size="icon" onClick={handleClearNotes} className="h-6 w-6 text-foreground/50 hover:text-foreground">
-                      <X className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                  <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
-                    <div className="space-y-3">
-                      {pendingPartialDuration !== null && (
-                        <p className="text-xs text-muted-foreground">
-                          Record {Math.floor(pendingPartialDuration / 60)}m {pendingPartialDuration % 60}s of focus time.
-                        </p>
-                      )}
-                      <NoteSelect notes={noteOptions} value={selectedNoteId} onChange={(id) => setSelectedNoteId(id)} />
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 gap-2 border-t border-border/50 px-4 py-3">
-                    <Button
-                      onClick={() => {
-                        if (selectedNoteId !== null) {
-                          if (pendingPartialDuration === null) {
-                            finishFocus(selectedNoteId);
-                          } else {
-                            savePartialFocus(selectedNoteId);
-                          }
-                        }
-                      }}
-                      disabled={selectedNoteId === null}
-                      className="flex-1 bg-foreground text-primary-foreground hover:bg-foreground/90"
-                    >
-                      <Check className="mr-2 h-4 w-4" />
-                      Save with Note
-                    </Button>
-                    <Button
-                      onClick={() => pendingPartialDuration === null ? finishFocus(null) : savePartialFocus(null)}
-                      variant="outline"
-                      className="flex-1"
-                    >
-                      {pendingPartialDuration === null ? "Skip Note" : "Record without Note"}
-                    </Button>
-                  </div>
-                </motion.div>
-              </motion.div>
-            )}
-          </AnimatePresence>,
-          document.body,
-        )}
+          <footer ref={settingsRef} className="border-t border-border/60 bg-background/40 px-5 py-5">
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <Settings className="h-3.5 w-3.5" />
+                Settings
+              </div>
 
-      {createPortal(
-          <AnimatePresence>
-            {recapOpen && (
-              <motion.div
-                key="recap"
-                className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-4"
-                onClick={() => setRecapOpen(false)}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.16 }}
-              >
-                <motion.div
-                  className="w-[min(24rem,_calc(100vw-2rem))] overflow-hidden rounded-xl border border-border/60 bg-background shadow-sm"
-                  onClick={(e) => e.stopPropagation()}
-                  initial={{ opacity: 0, y: 12, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 8, scale: 0.98 }}
-                  transition={{
-                    opacity: { duration: 0.16, ease: "easeOut" },
-                    y: { type: "spring", stiffness: 380, damping: 30 },
-                    scale: { type: "spring", stiffness: 380, damping: 30 },
-                  }}
+              <div className="divide-y divide-border/50">
+                <DurationSetting
+                  label="Focus"
+                  options={FOCUS_OPTIONS}
+                  value={focusMin}
+                  isCustom={isCustomFocus}
+                  customInput={customFocusInput}
+                  onChange={handleFocusChange}
+                  onCustomInputChange={handleCustomFocusChange}
+                  onCustomInputBlur={handleCustomFocusBlur}
+                  max={180}
+                />
+                <DurationSetting
+                  label="Short break"
+                  options={BREAK_OPTIONS}
+                  value={breakMin}
+                  isCustom={isCustomBreak}
+                  customInput={customBreakInput}
+                  onChange={handleBreakChange}
+                  onCustomInputChange={handleCustomBreakChange}
+                  onCustomInputBlur={handleCustomBreakBlur}
+                  max={60}
+                />
+                <DurationSetting
+                  label="Long break"
+                  options={LONG_BREAK_OPTIONS}
+                  value={longBreakMin}
+                  isCustom={isCustomLongBreak}
+                  customInput={customLongBreakInput}
+                  onChange={handleLongBreakChange}
+                  onCustomInputChange={handleCustomLongBreakChange}
+                  onCustomInputBlur={handleCustomLongBreakBlur}
+                  max={60}
+                />
+              </div>
+
+              <div className="divide-y divide-border/50">
+                <ToggleRow
+                  title="Auto-start next session"
+                  description="Begin the next phase automatically"
+                  checked={autoStart}
+                  onChange={setAutoStart}
+                />
+                <ToggleRow
+                  title="Sound alerts"
+                  description={sound ? "Chime and notification on" : "Muted"}
+                  checked={sound}
+                  onChange={setSound}
+                />
+                <ProgressPointsSetting value={totalPoints} onChange={handleTotalPointsChange} />
+                <div className="flex justify-end py-2">
+                  <SecondaryButton
+                    onClick={handleResetPointsClick}
+                    icon={<RotateCcw className="h-3.5 w-3.5" />}
+                    label={confirmAction === "reset-points" ? "Confirm reset cycle?" : "Reset cycle"}
+                    danger={confirmAction === "reset-points"}
+                  />
+                </div>
+              </div>
+
+              {notifPermission === "default" ? (
+                <button
+                  type="button"
+                  onClick={requestNotification}
+                  className="flex min-h-10 w-full items-center justify-between rounded-lg border border-border px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-muted"
                 >
-                  <div className="flex items-center gap-2 border-b border-border/50 bg-foreground px-4 py-3">
-                    <Trophy className="h-4 w-4 text-primary-foreground" />
-                    <h3 className="text-sm font-semibold text-primary-foreground">Daily Goal Reached</h3>
-                  </div>
-                  <div className="px-4 py-4">
-                    <p className="mb-4 text-sm text-foreground/70">You reached your focus goal for today. Nice work.</p>
-                    <div className="grid grid-cols-3 gap-2">
-                      <div className="rounded-lg border border-border/50 bg-foreground/[0.02] p-3 text-center">
-                        <div className="flex items-center justify-center gap-1 text-lg font-semibold text-foreground">
-                          <Clock className="h-3.5 w-3.5 text-foreground/50" />
-                          {recap.minutes}
-                        </div>
-                        <div className="mt-1 text-[10px] text-foreground/50">min focused</div>
-                      </div>
-                      <div className="rounded-lg border border-border/50 bg-foreground/[0.02] p-3 text-center">
-                        <div className="text-lg font-semibold text-foreground">{recap.sessions}</div>
-                        <div className="mt-1 text-[10px] text-foreground/50">sessions</div>
-                      </div>
-                      <div className="rounded-lg border border-border/50 bg-foreground/[0.02] p-3 text-center">
-                        <div className="flex items-center justify-center gap-1 text-lg font-semibold text-indigo-600">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          {getDailyGoal(userId)}m
-                        </div>
-                        <div className="mt-1 text-[10px] text-foreground/50">goal</div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex justify-end border-t border-border/50 px-4 py-3">
-                    <Button onClick={() => setRecapOpen(false)} className="bg-foreground text-primary-foreground hover:bg-foreground/90">
-                      <Check className="mr-2 h-4 w-4" />
-                      Got it
-                    </Button>
-                  </div>
-                </motion.div>
-              </motion.div>
+                  Enable browser notifications
+                  <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
+                </button>
+              ) : null}
+            </div>
+          </footer>
+        </div>
+      </AppPopover>
+
+      <AppDialog
+        open={notePickerOpen}
+        onOpenChange={(next) => {
+          if (!next) handleClearNotes();
+        }}
+        zIndexClass="z-[100]"
+        contentClassName="flex max-h-[calc(100dvh-2rem)] max-w-md flex-col"
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
+          <AppDialogTitle className="text-sm font-semibold text-foreground">
+            {pendingPartialDuration === null ? "Link Session to a Note" : "Save Partial Focus Session"}
+          </AppDialogTitle>
+          <AppDialogClose
+            aria-label="Close note picker"
+            onClick={handleClearNotes}
+            className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </AppDialogClose>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+          <div className="space-y-3">
+            {pendingPartialDuration !== null && (
+              <p className="text-xs text-muted-foreground">
+                Record {Math.floor(pendingPartialDuration / 60)}m {pendingPartialDuration % 60}s of focus time.
+              </p>
             )}
-          </AnimatePresence>,
-          document.body,
-        )}
-    </div>
+            <NoteSelect notes={noteOptions} value={selectedNoteId} onChange={(id) => setSelectedNoteId(id)} />
+          </div>
+        </div>
+        <div className="flex shrink-0 gap-2 border-t border-border px-4 py-3">
+          <Button
+            onClick={() => {
+              if (selectedNoteId !== null) {
+                if (pendingPartialDuration === null) {
+                  finishFocus(selectedNoteId);
+                } else {
+                  savePartialFocus(selectedNoteId);
+                }
+              }
+            }}
+            disabled={selectedNoteId === null}
+            className="flex-1"
+          >
+            <Check className="mr-1.5 h-4 w-4" />
+            Save with Note
+          </Button>
+          <Button
+            onClick={() => (pendingPartialDuration === null ? finishFocus(null) : savePartialFocus(null))}
+            variant="outline"
+            className="flex-1"
+          >
+            {pendingPartialDuration === null ? "Skip Note" : "Save without Note"}
+          </Button>
+        </div>
+      </AppDialog>
+
+      <AppDialog
+        open={recapOpen}
+        onOpenChange={setRecapOpen}
+        zIndexClass="z-[110]"
+        contentClassName="max-w-sm"
+      >
+        <div className="flex items-center gap-2 border-b border-border bg-primary px-4 py-3">
+          <Trophy className="h-4 w-4 text-primary-foreground" />
+          <AppDialogTitle className="text-sm font-semibold text-primary-foreground">
+            Daily Goal Reached
+          </AppDialogTitle>
+        </div>
+        <div className="px-4 py-4">
+          <p className="mb-4 text-sm text-muted-foreground">You reached your focus goal for today. Nice work.</p>
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-lg border border-border bg-background/60 p-3 text-center">
+              <div className="tabular-nums flex items-center justify-center gap-1 text-lg font-semibold text-foreground">
+                <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+                {recap.minutes}
+              </div>
+              <div className="mt-1 text-[11px] text-muted-foreground">min focused</div>
+            </div>
+            <div className="rounded-lg border border-border bg-background/60 p-3 text-center">
+              <div className="tabular-nums text-lg font-semibold text-foreground">{recap.sessions}</div>
+              <div className="mt-1 text-[11px] text-muted-foreground">sessions</div>
+            </div>
+            <div className="rounded-lg border border-border bg-background/60 p-3 text-center">
+              <div className="tabular-nums flex items-center justify-center gap-1 text-lg font-semibold text-primary">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {getDailyGoal(userId)}m
+              </div>
+              <div className="mt-1 text-[11px] text-muted-foreground">goal</div>
+            </div>
+          </div>
+        </div>
+        <div className="flex justify-end border-t border-border px-4 py-3">
+          <Button onClick={() => setRecapOpen(false)}>
+            <Check className="mr-1.5 h-4 w-4" />
+            Got it
+          </Button>
+        </div>
+      </AppDialog>
     </MotionConfig>
   );
 }
