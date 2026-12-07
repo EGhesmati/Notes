@@ -525,6 +525,7 @@ export function PomodoroTimer({
   const selectedNoteIdRef = useRef<number | null>(null);
   const userIdRef = useRef(userId);
   const recordedPartialSecondsRef = useRef(0);
+  const [recordedPartialSeconds, setRecordedPartialSeconds] = useState(0);
 
   const [ascent, setAscent] = useState<number>(() => getAscent(userId));
   const ascentRef = useRef(ascent);
@@ -724,6 +725,7 @@ export function PomodoroTimer({
         recordCompletion(userIdRef.current, "focus", duration, noteId);
       }
       recordedPartialSecondsRef.current = 0;
+      setRecordedPartialSeconds(0);
       setNotePickerOpen(false);
       setPendingPartialDuration(null);
       setSelectedNoteId(null);
@@ -757,15 +759,33 @@ export function PomodoroTimer({
       if (duration === null || duration <= 0) return;
 
       recordCompletion(userIdRef.current, "focus", duration, noteId);
-      recordedPartialSecondsRef.current += duration;
+      const nextRecorded = recordedPartialSecondsRef.current + duration;
+      recordedPartialSecondsRef.current = nextRecorded;
+      setRecordedPartialSeconds(nextRecorded);
+      if (intervalRef.current) clearInterval(intervalRef.current);
+      intervalRef.current = null;
+      endAtRef.current = null;
+      runningRef.current = false;
+      setRunning(false);
       setNotePickerOpen(false);
       setPendingPartialDuration(null);
       setSelectedNoteId(null);
       setPhase("focus");
       phaseRef.current = "focus";
-      beginCountdown({ next: "focus", remaining: secondsLeftRef.current });
+      saveState(userIdRef.current, {
+        focusMin: focusMinRef.current,
+        breakMin: breakMinRef.current,
+        longBreakMin: longBreakMinRef.current,
+        phase: "focus",
+        secondsLeft: secondsLeftRef.current,
+        pomoCount: pomoCountRef.current,
+        totalPoints: totalPointsRef.current,
+        running: false,
+        startedAt: null,
+        recordedPartialSeconds: nextRecorded,
+      });
     },
-    [beginCountdown, pendingPartialDuration],
+    [pendingPartialDuration],
   );
 
   const recordPartialFocus = useCallback(() => {
@@ -851,6 +871,7 @@ export function PomodoroTimer({
     runningRef.current = false;
     setRunning(false);
     recordedPartialSecondsRef.current = 0;
+    setRecordedPartialSeconds(0);
     const dur = durFor(phaseRef.current, focusMinRef.current, breakMinRef.current, longBreakMinRef.current);
     secondsLeftRef.current = dur;
     setSecondsLeft(dur);
@@ -885,6 +906,7 @@ export function PomodoroTimer({
     setSelectedNoteId(null);
     if (p === "focus") {
       recordedPartialSecondsRef.current = 0;
+      setRecordedPartialSeconds(0);
       const next: TimerPhase = "short-break";
       const nextDur = durFor(next, focusMinRef.current, breakMinRef.current, longBreakMinRef.current);
       setPhase(next);
@@ -910,6 +932,7 @@ export function PomodoroTimer({
     setFocusMin(val);
     if (!runningRef.current && phaseRef.current === "focus") {
       recordedPartialSecondsRef.current = 0;
+      setRecordedPartialSeconds(0);
       secondsLeftRef.current = val * 60;
       setSecondsLeft(val * 60);
       setPomodoroProgress(0);
@@ -1105,7 +1128,9 @@ export function PomodoroTimer({
     setPhase(saved.phase);
     setSecondsLeft(saved.secondsLeft);
     setPomoCount(saved.pomoCount);
-    recordedPartialSecondsRef.current = saved.recordedPartialSeconds ?? 0;
+    const restoredPartial = saved.recordedPartialSeconds ?? 0;
+    recordedPartialSecondsRef.current = restoredPartial;
+    setRecordedPartialSeconds(restoredPartial);
     if (saved.running && saved.startedAt) {
       const elapsed = Math.floor((Date.now() - saved.startedAt) / 1000);
       const remaining = Math.max(0, saved.secondsLeft - elapsed);
@@ -1119,7 +1144,13 @@ export function PomodoroTimer({
         runningRef.current = true;
         userIdRef.current = userId;
         beginCountdownRef.current({ next: saved.phase, remaining });
+      } else if (saved.phase === "focus" && saved.focusMin > 0) {
+        setSecondsLeft(0);
+        setPomodoroProgress(1);
       }
+    } else if (saved.phase === "focus" && saved.focusMin > 0) {
+      const focusDur = saved.focusMin * 60;
+      setPomodoroProgress(Math.min(1, Math.max(0, 1 - saved.secondsLeft / focusDur)));
     }
   }, [userId]);
 
@@ -1203,6 +1234,8 @@ export function PomodoroTimer({
   }, []);
 
   const duration = durFor(phase, focusMin, breakMin, longBreakMin);
+  const unsavedPartialSeconds =
+    phase === "focus" ? Math.max(0, focusMin * 60 - secondsLeft - recordedPartialSeconds) : 0;
 
   const cycleInCycle = Math.min(totalPoints, Math.max(0, ascent));
 
@@ -1348,7 +1381,7 @@ export function PomodoroTimer({
           {/* 3. Compact secondary actions */}
           <div className="border-t border-border/60 px-4 py-2">
             <div className="flex flex-wrap items-center justify-center gap-1">
-              {phase === "focus" && pomodoroProgress > 0 && (
+              {phase === "focus" && unsavedPartialSeconds > 0 && secondsLeft > 0 && (
                 <SecondaryButton
                   onClick={recordPartialFocus}
                   icon={<Save className="h-3.5 w-3.5" />}
