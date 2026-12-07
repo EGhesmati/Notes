@@ -537,6 +537,36 @@ export function PomodoroTimer({
   const [pendingPartialDuration, setPendingPartialDuration] = useState<number | null>(null);
 
   const [recapOpen, setRecapOpen] = useState(false);
+  const notePickerOpenRef = useRef(notePickerOpen);
+  const recapOpenRef = useRef(recapOpen);
+  const suppressPopoverCloseUntilRef = useRef(0);
+
+  useEffect(() => {
+    const wasChildModalOpen = notePickerOpenRef.current || recapOpenRef.current;
+    const isChildModalOpen = notePickerOpen || recapOpen;
+    if (wasChildModalOpen && !isChildModalOpen) {
+      suppressPopoverCloseUntilRef.current = Date.now() + 300;
+    }
+    notePickerOpenRef.current = notePickerOpen;
+    recapOpenRef.current = recapOpen;
+  }, [notePickerOpen, recapOpen]);
+
+  const handlePopoverOpenChange = useCallback(
+    (next: boolean, eventDetails?: { reason?: string; cancel?: () => void }) => {
+      if (!next) {
+        const reason = eventDetails?.reason;
+        const childDialogOpen = notePickerOpenRef.current || recapOpenRef.current;
+        const withinCloseGrace = Date.now() < suppressPopoverCloseUntilRef.current;
+        const isImplicitDismiss = reason !== "close-press" && reason !== "trigger-press";
+        if (childDialogOpen || (withinCloseGrace && isImplicitDismiss)) {
+          eventDetails?.cancel?.();
+          return;
+        }
+      }
+      setOpen(next);
+    },
+    [setOpen],
+  );
   const { stats: pomoStats } = usePomodoroStats(userId);
   const recap = useMemo(() => todaysFocus(pomoStats), [pomoStats]);
 
@@ -682,6 +712,7 @@ export function PomodoroTimer({
           recordedPartialSeconds: recordedPartialSecondsRef.current,
         });
         setPendingPartialDuration(null);
+        notePickerOpenRef.current = true;
         setNotePickerOpen(true);
         return;
       }
@@ -726,6 +757,8 @@ export function PomodoroTimer({
       }
       recordedPartialSecondsRef.current = 0;
       setRecordedPartialSeconds(0);
+      suppressPopoverCloseUntilRef.current = Date.now() + 300;
+      notePickerOpenRef.current = false;
       setNotePickerOpen(false);
       setPendingPartialDuration(null);
       setSelectedNoteId(null);
@@ -734,6 +767,7 @@ export function PomodoroTimer({
       const goalMin = getDailyGoal(userIdRef.current);
       const newTodayMin = recap.minutes + Math.round(duration / 60);
       if (goalMin > 0 && newTodayMin >= goalMin) {
+        recapOpenRef.current = true;
         setRecapOpen(true);
       }
 
@@ -767,6 +801,8 @@ export function PomodoroTimer({
       endAtRef.current = null;
       runningRef.current = false;
       setRunning(false);
+      suppressPopoverCloseUntilRef.current = Date.now() + 300;
+      notePickerOpenRef.current = false;
       setNotePickerOpen(false);
       setPendingPartialDuration(null);
       setSelectedNoteId(null);
@@ -828,6 +864,7 @@ export function PomodoroTimer({
     });
     setPendingPartialDuration(partialElapsed);
     setSelectedNoteId(focusedNoteId ?? null);
+    notePickerOpenRef.current = true;
     setNotePickerOpen(true);
   }, [notePickerOpen, focusedNoteId]);
 
@@ -1228,6 +1265,8 @@ export function PomodoroTimer({
   }, []);
 
   const handleClearNotes = useCallback(() => {
+    suppressPopoverCloseUntilRef.current = Date.now() + 300;
+    notePickerOpenRef.current = false;
     setSelectedNoteId(null);
     setNotePickerOpen(false);
     setPendingPartialDuration(null);
@@ -1243,7 +1282,7 @@ export function PomodoroTimer({
     <MotionConfig reducedMotion="user">
       <AppPopover
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={handlePopoverOpenChange}
         contentClassName="flex max-h-[min(calc(100svh-5rem),40rem)] w-[min(calc(100vw-1.5rem),22.5rem)] flex-col"
         trigger={
           <Button
@@ -1545,7 +1584,13 @@ export function PomodoroTimer({
 
       <AppDialog
         open={recapOpen}
-        onOpenChange={setRecapOpen}
+        onOpenChange={(next) => {
+          if (!next) {
+            suppressPopoverCloseUntilRef.current = Date.now() + 300;
+            recapOpenRef.current = false;
+          }
+          setRecapOpen(next);
+        }}
         zIndexClass="z-[110]"
         contentClassName="max-w-sm"
       >

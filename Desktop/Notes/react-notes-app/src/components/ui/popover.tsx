@@ -12,7 +12,7 @@ function AppPopover({
   sideOffset = 8,
 }: {
   open: boolean
-  onOpenChange: (open: boolean) => void
+  onOpenChange: NonNullable<React.ComponentProps<typeof BasePopover.Root>["onOpenChange"]>
   trigger: React.ReactElement
   children: React.ReactNode
   contentClassName?: string

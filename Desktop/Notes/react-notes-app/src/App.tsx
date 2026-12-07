@@ -27,6 +27,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { AppIcon } from "@/components/AppIcon";
+import { BirthdayHeader } from "@/components/BirthdayHeader";
 import { useTheme } from "@/hooks/use-theme";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useUserNotes } from "@/hooks/use-user-notes";
@@ -287,6 +288,7 @@ function AppShell({
     <div className="flex min-h-svh flex-col bg-background">
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-sm">
+        <BirthdayHeader userId={user?.id} isOffline={isOffline} />
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6">
           <div className="flex min-w-0 shrink-0 items-center gap-2">
             <AppIcon className="h-6 w-6 shrink-0" />
