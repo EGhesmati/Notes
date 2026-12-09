@@ -416,7 +416,11 @@ function AppShell({
                     aria-label="Account and preferences"
                     className="h-9 min-w-9 gap-1.5 rounded-lg px-1.5 sm:h-8 sm:min-w-0 sm:px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
                   >
-                    <AwardAvatar avatarId={awards.profile.equippedAvatar} size={22} />
+                    <AwardAvatar
+                      avatarId={awards.profile.equippedAvatar}
+                      size={28}
+                      className="ring-1 ring-border/70"
+                    />
                     {user?.name && (
                       <span className="hidden max-w-24 truncate sm:inline text-foreground/90">
                         {user.name}
@@ -437,7 +441,11 @@ function AppShell({
                 <BaseMenu.Positioner align="end" sideOffset={8} className="z-50">
                   <BaseMenu.Popup className="min-w-52 overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-xl outline-none transition-all duration-150 data-starting-style:scale-[0.98] data-starting-style:opacity-0 data-ending-style:scale-[0.98] data-ending-style:opacity-0">
                     <div className="mb-1 flex items-center gap-2.5 border-b border-border/60 px-2.5 py-2">
-                      <AwardAvatar avatarId={awards.profile.equippedAvatar} size={32} />
+                      <AwardAvatar
+                        avatarId={awards.profile.equippedAvatar}
+                        size={40}
+                        className="ring-1 ring-border/70"
+                      />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-semibold text-foreground">
                           {user?.name || "Workspace"}

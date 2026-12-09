@@ -132,11 +132,11 @@ export function AwardsDialog({
 
       {/* Equipped Identity Summary Strip */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 bg-muted/40 px-5 py-3.5">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3.5">
           <AwardAvatar
             avatarId={awards.profile.equippedAvatar}
-            size={44}
-            className="ring-1 ring-border"
+            size={56}
+            className="ring-1 ring-border shadow-xs"
           />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -489,7 +489,7 @@ export function AwardsDialog({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {filteredAvatars.map((avatar) => {
                 const reqAward = avatar.requiredAwardId
                   ? getAwardById(avatar.requiredAwardId)
@@ -550,10 +550,13 @@ export function AwardsDialog({
 
                     <AwardAvatar
                       avatarId={avatar.id}
-                      size={48}
-                      className={cn(!unlocked && "grayscale opacity-60")}
+                      size={72}
+                      className={cn(
+                        "transition-transform duration-200 group-hover:scale-[1.03]",
+                        !unlocked && "grayscale opacity-60 group-hover:scale-100",
+                      )}
                     />
-                    <span className="mt-2.5 text-xs font-semibold text-foreground">
+                    <span className="mt-3 text-xs font-semibold text-foreground">
                       {avatar.name}
                     </span>
 
