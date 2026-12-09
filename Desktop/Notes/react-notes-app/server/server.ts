@@ -65,6 +65,25 @@ await pool.query(`
     note_id INTEGER,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
+
+  CREATE TABLE IF NOT EXISTS user_awards (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    award_id TEXT NOT NULL,
+    unlocked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, award_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS user_award_profile (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    equipped_avatar TEXT NOT NULL DEFAULT 'fjord-drop',
+    equipped_badge TEXT,
+    pond_theme TEXT NOT NULL DEFAULT 'nord-frost',
+    active_koi TEXT NOT NULL DEFAULT '[]',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+
+  ALTER TABLE user_award_profile ADD COLUMN IF NOT EXISTS active_koi TEXT NOT NULL DEFAULT '[]';
 `);
 
 const app = express();
@@ -403,6 +422,165 @@ app.get("/api/pomodoros", authMiddleware, async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "failed to fetch" });
+  }
+});
+
+// ---- Awards & Profile customization ----
+
+const VALID_ID_RE = /^[a-z0-9-]{2,48}$/;
+
+app.get("/api/awards", authMiddleware, async (req, res) => {
+  const userId = (req as any).userId;
+  try {
+    const [awardsRes, profileRes] = await Promise.all([
+      pool.query(
+        "SELECT award_id, unlocked_at FROM user_awards WHERE user_id = $1 ORDER BY unlocked_at ASC",
+        [userId],
+      ),
+      pool.query(
+        "SELECT equipped_avatar, equipped_badge, pond_theme, active_koi FROM user_award_profile WHERE user_id = $1",
+        [userId],
+      ),
+    ]);
+    const p = profileRes.rows[0];
+    let activeKoi: string[] = [];
+    try {
+      const parsed = typeof p?.active_koi === "string" ? JSON.parse(p.active_koi || "[]") : p?.active_koi;
+      if (Array.isArray(parsed)) {
+        activeKoi = parsed.filter((id: unknown): id is string => typeof id === "string" && VALID_ID_RE.test(id)).slice(0, 5);
+      }
+    } catch {
+      activeKoi = [];
+    }
+    res.json({
+      unlocked: awardsRes.rows.map((r: any) => ({
+        awardId: String(r.award_id),
+        unlockedAt: r.unlocked_at ? new Date(r.unlocked_at).toISOString() : new Date().toISOString(),
+      })),
+      profile: {
+        equippedAvatar: p?.equipped_avatar || "fjord-drop",
+        equippedBadge: p?.equipped_badge || null,
+        pondTheme: p?.pond_theme || "nord-frost",
+        activeKoi,
+      },
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "failed to fetch awards" });
+  }
+});
+
+app.post("/api/awards/unlock", authMiddleware, async (req, res) => {
+  const userId = (req as any).userId;
+  const raw = Array.isArray(req.body?.awardIds)
+    ? req.body.awardIds
+    : typeof req.body?.awardId === "string"
+      ? [req.body.awardId]
+      : [];
+  const awardIds = Array.from(
+    new Set(raw.filter((id: unknown): id is string => typeof id === "string" && VALID_ID_RE.test(id))),
+  ).slice(0, 32);
+
+  if (awardIds.length === 0) {
+    return res.status(400).json({ error: "valid awardIds required" });
+  }
+
+  try {
+    for (const awardId of awardIds) {
+      await pool.query(
+        "INSERT INTO user_awards (user_id, award_id) VALUES ($1, $2) ON CONFLICT (user_id, award_id) DO NOTHING",
+        [userId, awardId],
+      );
+    }
+    const { rows } = await pool.query(
+      "SELECT award_id, unlocked_at FROM user_awards WHERE user_id = $1 ORDER BY unlocked_at ASC",
+      [userId],
+    );
+    res.json({
+      unlocked: rows.map((r: any) => ({
+        awardId: String(r.award_id),
+        unlockedAt: r.unlocked_at ? new Date(r.unlocked_at).toISOString() : new Date().toISOString(),
+      })),
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "failed to unlock awards" });
+  }
+});
+
+app.put("/api/awards/profile", authMiddleware, async (req, res) => {
+  const userId = (req as any).userId;
+  const { equippedAvatar, equippedBadge, pondTheme, activeKoi } = req.body ?? {};
+
+  if (equippedAvatar !== undefined && (typeof equippedAvatar !== "string" || !VALID_ID_RE.test(equippedAvatar))) {
+    return res.status(400).json({ error: "invalid equippedAvatar" });
+  }
+  if (
+    equippedBadge !== undefined &&
+    equippedBadge !== null &&
+    (typeof equippedBadge !== "string" || !VALID_ID_RE.test(equippedBadge))
+  ) {
+    return res.status(400).json({ error: "invalid equippedBadge" });
+  }
+  if (pondTheme !== undefined && (typeof pondTheme !== "string" || !VALID_ID_RE.test(pondTheme))) {
+    return res.status(400).json({ error: "invalid pondTheme" });
+  }
+  if (
+    activeKoi !== undefined &&
+    (!Array.isArray(activeKoi) ||
+      activeKoi.length > 5 ||
+      activeKoi.some((id: unknown) => typeof id !== "string" || !VALID_ID_RE.test(id)))
+  ) {
+    return res.status(400).json({ error: "invalid activeKoi" });
+  }
+
+  try {
+    const existing = await pool.query(
+      "SELECT equipped_avatar, equipped_badge, pond_theme, active_koi FROM user_award_profile WHERE user_id = $1",
+      [userId],
+    );
+    const cur = existing.rows[0] || {
+      equipped_avatar: "fjord-drop",
+      equipped_badge: null,
+      pond_theme: "nord-frost",
+      active_koi: "[]",
+    };
+    const nextAvatar = equippedAvatar !== undefined ? equippedAvatar : cur.equipped_avatar;
+    const nextBadge = equippedBadge !== undefined ? equippedBadge : cur.equipped_badge;
+    const nextTheme = pondTheme !== undefined ? pondTheme : cur.pond_theme;
+    let curKoi: string[] = [];
+    try {
+      const parsed = typeof cur.active_koi === "string" ? JSON.parse(cur.active_koi || "[]") : cur.active_koi;
+      if (Array.isArray(parsed)) curKoi = parsed;
+    } catch {
+      curKoi = [];
+    }
+    const nextKoi: string[] =
+      activeKoi !== undefined ? Array.from(new Set<string>(activeKoi as string[])).slice(0, 5) : curKoi;
+
+    await pool.query(
+      `INSERT INTO user_award_profile (user_id, equipped_avatar, equipped_badge, pond_theme, active_koi, updated_at)
+       VALUES ($1, $2, $3, $4, $5, NOW())
+       ON CONFLICT (user_id) DO UPDATE SET
+         equipped_avatar = EXCLUDED.equipped_avatar,
+         equipped_badge = EXCLUDED.equipped_badge,
+         pond_theme = EXCLUDED.pond_theme,
+         active_koi = EXCLUDED.active_koi,
+         updated_at = NOW()`,
+      [userId, nextAvatar, nextBadge, nextTheme, JSON.stringify(nextKoi)],
+    );
+
+    res.json({
+      profile: {
+        equippedAvatar: nextAvatar,
+        equippedBadge: nextBadge,
+        pondTheme: nextTheme,
+        activeKoi: nextKoi,
+      },
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "failed to update award profile" });
   }
 });
 

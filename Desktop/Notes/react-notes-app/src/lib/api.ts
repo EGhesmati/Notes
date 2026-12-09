@@ -128,5 +128,53 @@ export async function changeUsername(newName: string, currentPasscode: string) {
   return res.json();
 }
 
+// ---- Awards & profile customization ----
+
+export interface ServerUnlockedAward {
+  awardId: string;
+  unlockedAt: string;
+}
+
+export interface AwardProfile {
+  equippedAvatar: string;
+  equippedBadge: string | null;
+  pondTheme: string;
+  activeKoi: string[];
+}
+
+export interface ServerAwardsResponse {
+  unlocked: ServerUnlockedAward[];
+  profile: AwardProfile;
+}
+
+export async function fetchAwards(): Promise<ServerAwardsResponse> {
+  const res = await fetch(`${API_URL}/api/awards`, { headers: getHeaders() });
+  if (!res.ok) throw new Error("Failed to fetch awards");
+  return res.json();
+}
+
+export async function unlockAwardsApi(awardIds: string[]): Promise<{ unlocked: ServerUnlockedAward[] }> {
+  const res = await fetch(`${API_URL}/api/awards/unlock`, {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify({ awardIds }),
+  });
+  if (!res.ok) throw new Error("Failed to sync unlocked awards");
+  return res.json();
+}
+
+export async function updateAwardProfileApi(
+  patch: Partial<AwardProfile>,
+): Promise<{ profile: AwardProfile }> {
+  const res = await fetch(`${API_URL}/api/awards/profile`, {
+    method: "PUT",
+    headers: getHeaders(),
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) throw new Error("Failed to update award profile");
+  return res.json();
+}
+
+
 
 

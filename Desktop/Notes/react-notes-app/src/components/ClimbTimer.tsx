@@ -26,6 +26,10 @@ export function ClimbTimer({
   pomodoroProgress,
   completedPoints,
   totalPoints,
+  activeKoiIds,
+  pondTheme,
+  focusMinutes = 0,
+  focusSessions = 0,
 }: {
   secondsLeft: number;
   duration: number;
@@ -34,11 +38,17 @@ export function ClimbTimer({
   pomodoroProgress: number;
   completedPoints: number;
   totalPoints: number;
+  activeKoiIds?: string[];
+  pondTheme?: string;
+  focusMinutes?: number;
+  focusSessions?: number;
 }) {
   const isFocus = phase === "focus";
   const paused = !running && secondsLeft !== duration;
   const visualPoints = completedPoints + (isFocus ? Math.min(1, Math.max(0, pomodoroProgress)) : 0);
-  const waterLevel = Math.min(1, Math.max(0, visualPoints / Math.max(1, totalPoints)));
+  const rawLevel = Math.min(1, Math.max(0, visualPoints / Math.max(1, totalPoints)));
+  // Always keep a calm shallow base pool (22%) so active koi greet you even at 0 sessions today.
+  const waterLevel = 0.22 + rawLevel * 0.78;
   const status = isFocus && secondsLeft <= 0 && !running
     ? "Focus complete"
     : running ? PHASE_STATUS[phase] : paused ? "Paused" : "Ready";
@@ -51,6 +61,10 @@ export function ClimbTimer({
           running={running}
           paused={paused}
           completedPoints={Math.floor(visualPoints)}
+          activeKoiIds={activeKoiIds}
+          pondTheme={pondTheme}
+          focusMinutes={focusMinutes}
+          focusSessions={focusSessions}
         />
         <div className="pointer-events-none absolute inset-1 rounded-full border border-white/25" />
       </div>

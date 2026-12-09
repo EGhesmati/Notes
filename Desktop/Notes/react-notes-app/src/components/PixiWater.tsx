@@ -10,6 +10,13 @@ import {
   UniformGroup,
 } from "pixi.js";
 import type { Buffer } from "pixi.js";
+import {
+  KOI_UNLOCKS,
+  getKoiGrowthStage,
+  getPondThemeById,
+  type KoiMarkingStyle,
+  type KoiUnlockDefinition,
+} from "@/lib/awards";
 
 const SURFACE_SEGMENTS = 96;
 const TAU = Math.PI * 2;
@@ -60,89 +67,32 @@ interface KoiPalette {
   fin: number;
   highlight: number;
   eye: number;
+  spot?: number;
 }
 
 interface FishSpec {
+  id: string;
+  markings: KoiMarkingStyle;
   lane: number;
   size: number;
   frac: number;
   speed: number;
   phase: number;
   alpha: number;
-  threshold: number;
   palette: KoiPalette;
 }
 
-const FISH_SPECS: FishSpec[] = [
-  {
-    // Foreground warm Nord terracotta koi
-    lane: -0.26,
-    size: 0.82,
-    frac: 0.48,
-    speed: 0.68,
-    phase: 1.1,
-    alpha: 0.88,
-    threshold: 0.08,
-    palette: {
-      body: 0xd98a6c,
-      belly: 0xf7e3d4,
-      fin: 0xebb096,
-      highlight: 0xfbeee4,
-      eye: 0x3b4252,
-    },
-  },
-  {
-    // Gentle gilded cream-amber koi
-    lane: 0.32,
-    size: 0.7,
-    frac: 0.68,
-    speed: 0.82,
-    phase: 3.7,
-    alpha: 0.78,
-    threshold: 0.25,
-    palette: {
-      body: 0xe6b87a,
-      belly: 0xfaf0dc,
-      fin: 0xf2d1a0,
-      highlight: 0xfff7e8,
-      eye: 0x3b4252,
-    },
-  },
-  {
-    // Soft peach-coral koi
-    lane: -0.08,
-    size: 0.74,
-    frac: 0.34,
-    speed: 0.76,
-    phase: 2.3,
-    alpha: 0.82,
-    threshold: 0.5,
-    palette: {
-      body: 0xe39b7e,
-      belly: 0xfae9de,
-      fin: 0xf2bfa8,
-      highlight: 0xfff3eb,
-      eye: 0x3b4252,
-    },
-  },
-  {
-    // Deeper calm coral koi
-    lane: 0.2,
-    size: 0.62,
-    frac: 0.82,
-    speed: 0.92,
-    phase: 5.2,
-    alpha: 0.62,
-    threshold: 0.74,
-    palette: {
-      body: 0xc87f68,
-      belly: 0xebd1c3,
-      fin: 0xdca08c,
-      highlight: 0xf4dfd4,
-      eye: 0x3b4252,
-    },
-  },
-];
+const FISH_SPECS: FishSpec[] = KOI_UNLOCKS.map((k: KoiUnlockDefinition) => ({
+  id: k.id,
+  markings: k.markings,
+  lane: k.lane,
+  size: k.size,
+  frac: k.frac,
+  speed: k.speed,
+  phase: k.phase,
+  alpha: k.alpha,
+  palette: k.palette,
+}));
 
 interface FishSim {
   gfx: Graphics;
@@ -163,12 +113,27 @@ interface Snap {
   running: boolean;
   paused: boolean;
   completedPoints: number;
+  activeKoiIds: string[];
+  pondTheme: string;
+  focusMinutes: number;
+  focusSessions: number;
+}
+
+interface BubbleSim {
+  xFrac: number;
+  yFrac: number;
+  radius: number;
+  speed: number;
+  phase: number;
 }
 
 interface WaterSim {
   app: Application;
   host: HTMLDivElement;
   circleMask: Graphics;
+  pebbles: Graphics;
+  bubblesGfx: Graphics;
+  bubbles: BubbleSim[];
   water: Mesh<MeshGeometry, Shader>;
   pos: Float32Array;
   posBuf: Buffer;
@@ -274,6 +239,9 @@ function drawSideKoi(
   swimPhase: number,
   palette: KoiPalette,
   reduced: boolean,
+  tailMod: number,
+  markings: KoiMarkingStyle,
+  elderShimmer: boolean,
 ): void {
   g.clear();
 
@@ -285,15 +253,23 @@ function drawSideKoi(
   const tailX = -len * 0.28;
   const bodyH = len * 0.21;
   const tailSway = sway * len * 0.055;
-  const tipSway = tailLag * len * 0.1;
+  const tipSway = tailLag * len * 0.1 * tailMod;
+
+  // Optional soft luminous aura for Elder Spirit stage or shimmer species
+  if (elderShimmer || markings === "shimmer") {
+    g.ellipse(len * 0.02, 0, len * 0.44, bodyH * 1.42).fill({
+      color: palette.highlight,
+      alpha: markings === "shimmer" ? 0.16 : 0.1,
+    });
+  }
 
   // 1. Soft translucent dorsal fin (top back curve only — never spiky)
   g.moveTo(len * 0.1, -bodyH * 0.88)
     .bezierCurveTo(
       len * 0.02,
-      -bodyH * 1.62 + finFlutter * len * 0.025,
+      -bodyH * (1.58 * Math.min(1.18, tailMod)) + finFlutter * len * 0.025,
       -len * 0.16,
-      -bodyH * 1.48 + tailSway * 0.4,
+      -bodyH * (1.44 * Math.min(1.18, tailMod)) + tailSway * 0.4,
       -len * 0.22,
       -bodyH * 0.5 + tailSway * 0.5,
     )
@@ -313,35 +289,37 @@ function drawSideKoi(
     .closePath()
     .fill({ color: palette.fin, alpha: 0.45 });
 
-  // 3. Flowing, rounded silk veil tail (two soft curved ribbon lobes)
-  const tailEndX = tailX - len * 0.34;
+  // 3. Flowing, rounded silk veil tail (scales smoothly with growth stage & butterfly species)
+  const tailLen = len * 0.34 * tailMod;
+  const tailEndX = tailX - tailLen;
+  const lobeSpread = bodyH * (1.18 + (tailMod - 1) * 0.45);
   // Upper veil lobe
   g.moveTo(tailX, tailSway * 0.5 - bodyH * 0.24)
     .bezierCurveTo(
-      tailX - len * 0.14,
-      tailSway * 0.8 - bodyH * 1.15,
+      tailX - tailLen * 0.42,
+      tailSway * 0.8 - lobeSpread,
       tailEndX + len * 0.02,
-      tipSway - bodyH * 1.32,
+      tipSway - lobeSpread * 1.12,
       tailEndX,
       tipSway - bodyH * 0.38,
     )
-    .quadraticCurveTo(tailX - len * 0.18, tipSway * 0.7, tailX, tailSway * 0.5)
+    .quadraticCurveTo(tailX - tailLen * 0.52, tipSway * 0.7, tailX, tailSway * 0.5)
     .closePath()
-    .fill({ color: palette.fin, alpha: 0.62 });
+    .fill({ color: palette.fin, alpha: 0.64 });
 
   // Lower veil lobe
   g.moveTo(tailX, tailSway * 0.5 + bodyH * 0.24)
     .bezierCurveTo(
-      tailX - len * 0.14,
-      tailSway * 0.8 + bodyH * 1.12,
+      tailX - tailLen * 0.42,
+      tailSway * 0.8 + lobeSpread,
       tailEndX + len * 0.02,
-      tipSway + bodyH * 1.28,
+      tipSway + lobeSpread * 1.08,
       tailEndX,
       tipSway + bodyH * 0.36,
     )
-    .quadraticCurveTo(tailX - len * 0.18, tipSway * 0.7, tailX, tailSway * 0.5)
+    .quadraticCurveTo(tailX - tailLen * 0.52, tipSway * 0.7, tailX, tailSway * 0.5)
     .closePath()
-    .fill({ color: palette.fin, alpha: 0.54 });
+    .fill({ color: palette.fin, alpha: 0.56 });
 
   // 4. Plump, friendly side-profile koi body (smooth rounded nose -> graceful taper)
   g.moveTo(noseX, 0)
@@ -367,6 +345,18 @@ function drawSideKoi(
     )
     .closePath()
     .fill({ color: palette.body, alpha: 0.96 });
+
+  // 4b. Kohaku saddle spots (for Gilded Kohaku / Aurora Spirit markings)
+  if (palette.spot !== undefined && (markings === "kohaku" || markings === "shimmer")) {
+    g.ellipse(len * 0.12, -bodyH * 0.34, len * 0.11, bodyH * 0.42).fill({
+      color: palette.spot,
+      alpha: markings === "kohaku" ? 0.85 : 0.45,
+    });
+    g.ellipse(-len * 0.09, -bodyH * 0.24 + tailSway * 0.15, len * 0.085, bodyH * 0.34).fill({
+      color: palette.spot,
+      alpha: markings === "kohaku" ? 0.8 : 0.38,
+    });
+  }
 
   // 5. Soft warm cream belly glow (gives gentle 3D fullness)
   g.moveTo(noseX * 0.82, bodyH * 0.16)
@@ -420,19 +410,76 @@ function placeFish(s: WaterSim): void {
   }
 }
 
+function drawPebbles(s: WaterSim): void {
+  const g = s.pebbles;
+  g.clear();
+  if (s.snap.focusSessions < 3) {
+    g.visible = false;
+    return;
+  }
+  g.visible = true;
+  const stones = [
+    { x: -0.26, y: 0.94, rx: 0.075, ry: 0.028, color: 0x4c5d73, alpha: 0.34 },
+    { x: -0.1, y: 0.965, rx: 0.06, ry: 0.024, color: 0x627791, alpha: 0.3 },
+    { x: 0.09, y: 0.96, rx: 0.082, ry: 0.03, color: 0x475a70, alpha: 0.34 },
+    { x: 0.25, y: 0.935, rx: 0.058, ry: 0.022, color: 0x7087a1, alpha: 0.28 },
+  ];
+  for (const st of stones) {
+    g.ellipse(s.cx + st.x * s.R, s.h * st.y, st.rx * s.w, st.ry * s.h).fill({
+      color: st.color,
+      alpha: st.alpha,
+    });
+  }
+}
+
+function updateBubbles(s: WaterSim, dt: number): void {
+  const g = s.bubblesGfx;
+  g.clear();
+  const column = s.cur * s.h;
+  if (s.reduced || !s.snap.running || column < 24) {
+    g.visible = false;
+    return;
+  }
+  g.visible = true;
+  const surfMean = s.h - column;
+  for (const b of s.bubbles) {
+    b.yFrac -= b.speed * dt;
+    if (b.yFrac <= 0.08) {
+      b.yFrac = 0.96;
+    }
+    const bx = s.cx + (b.xFrac + Math.sin(s.time * 1.4 + b.phase) * 0.04) * s.R * 0.72;
+    const by = surfMean + b.yFrac * column;
+    if (by > surfaceYAt(s, bx) + 6 && by < s.h - 6) {
+      const fade = smoothstep(0.08, 0.28, b.yFrac) * smoothstep(0.98, 0.82, b.yFrac);
+      g.circle(bx, by, b.radius).stroke({
+        color: 0xeceff4,
+        width: 1,
+        alpha: 0.35 * fade,
+      });
+    }
+  }
+}
+
 function updateFish(s: WaterSim, dt: number): void {
   const column = s.cur * s.h;
   const motion = s.reduced ? 0.1 : 1;
+  const { stage } = getKoiGrowthStage(s.snap.focusMinutes);
+  const activeList = s.snap.activeKoiIds.length > 0 ? s.snap.activeKoiIds : ["terracotta-koi"];
 
   for (const f of s.fishes) {
     const spec = f.spec;
-    const fade = smoothstep(spec.threshold - 0.08, spec.threshold + 0.05, s.cur);
-    if (fade <= 0.003 || column < 6) {
+    if (!activeList.includes(spec.id)) {
+      f.gfx.visible = false;
+      continue;
+    }
+    const fade = smoothstep(0.04, 0.16, s.cur);
+    if (fade <= 0.003 || column < 8) {
       f.gfx.visible = false;
       continue;
     }
 
-    const len = spec.size * s.w * 0.135;
+    const len = spec.size * stage.scaleMod * s.w * 0.135;
+    const tailMod = stage.tailMod * (spec.markings === "butterfly" ? 1.28 : 1.0);
     f.gfx.visible = true;
     f.gfx.alpha = spec.alpha * fade;
 
@@ -467,7 +514,7 @@ function updateFish(s: WaterSim, dt: number): void {
     f.y += f.vy * dt;
 
     const surfAt = surfaceYAt(s, f.x);
-    const minY = surfAt + len * 0.3;
+    const minY = surfAt + len * 0.28;
     const maxY = s.h - len * 0.26;
     if (f.y < minY) f.y = minY;
     if (f.y > maxY) f.y = maxY;
@@ -489,7 +536,7 @@ function updateFish(s: WaterSim, dt: number): void {
     const strokeRate = (2.5 + (speedMag / Math.max(1, f.baseSpeed)) * 2.0) * motion;
     f.swimPhase += dt * strokeRate;
 
-    drawSideKoi(f.gfx, len, f.swimPhase, spec.palette, s.reduced);
+    drawSideKoi(f.gfx, len, f.swimPhase, spec.palette, s.reduced, tailMod, spec.markings, stage.shimmer);
     f.gfx.x = f.x;
     f.gfx.y = f.y;
     f.gfx.scale.set(clampedFacing, 1);
@@ -566,6 +613,18 @@ function tick(s: WaterSim, dt: number): void {
   s.water.visible = s.cur > 0.002;
   updateWater(s);
   updateFish(s, dt);
+  updateBubbles(s, dt);
+  drawPebbles(s);
+
+  const theme = getPondThemeById(snap.pondTheme);
+  const colA = s.uniforms.uniforms.uColorA as Float32Array;
+  const colB = s.uniforms.uniforms.uColorB as Float32Array;
+  const blend = s.reduced ? 1 : 1 - Math.exp(-dt * 4.5);
+  for (let i = 0; i < 4; i++) {
+    colA[i] += (theme.colorA[i] - colA[i]) * blend;
+    colB[i] += (theme.colorB[i] - colB[i]) * blend;
+  }
+
   s.uniforms.uniforms.uTime = s.time;
   s.uniforms.update();
 }
@@ -588,7 +647,7 @@ async function createWaterSim(host: HTMLDivElement, snap: Snap): Promise<WaterSi
     antialias: true,
     resolution: Math.min(window.devicePixelRatio || 1, 2),
     autoDensity: true,
-    powerPreference: "high-performance",
+    powerPreference: "low-power",
     preference: "webgl",
   });
 
@@ -608,21 +667,34 @@ async function createWaterSim(host: HTMLDivElement, snap: Snap): Promise<WaterSi
   const cx = size / 2;
   const cy = size / 2;
 
-  // Nord frost water gradient (#88c0d0 surface -> #476e91 deep)
+  // Water shader palette from equipped pond theme
+  const initialTheme = getPondThemeById(snap.pondTheme);
   const uniforms = new UniformGroup({
-    uColorA: { value: new Float32Array([0.53, 0.75, 0.82, 0.34]), type: "vec4<f32>" },
-    uColorB: { value: new Float32Array([0.28, 0.43, 0.57, 0.5]), type: "vec4<f32>" },
+    uColorA: { value: new Float32Array(initialTheme.colorA), type: "vec4<f32>" },
+    uColorB: { value: new Float32Array(initialTheme.colorB), type: "vec4<f32>" },
     uTime: { value: 0, type: "f32" },
   });
 
   const circleMask = new Graphics();
+  const pebbles = new Graphics();
+  const bubblesGfx = new Graphics();
   const root = new Container();
   const fishLayer = new Container();
+
+  const bubbles: BubbleSim[] = [
+    { xFrac: -0.35, yFrac: 0.9, radius: 1.8, speed: 0.16, phase: 0.4 },
+    { xFrac: -0.1, yFrac: 0.55, radius: 1.4, speed: 0.21, phase: 1.9 },
+    { xFrac: 0.18, yFrac: 0.78, radius: 2.0, speed: 0.14, phase: 3.1 },
+    { xFrac: 0.36, yFrac: 0.42, radius: 1.5, speed: 0.19, phase: 4.6 },
+  ];
 
   const s: WaterSim = {
     app,
     host,
     circleMask,
+    pebbles,
+    bubblesGfx,
+    bubbles,
     water: null as unknown as Mesh,
     pos: new Float32Array(0),
     posBuf: null as unknown as Buffer,
@@ -648,7 +720,9 @@ async function createWaterSim(host: HTMLDivElement, snap: Snap): Promise<WaterSi
   buildGeometry(s);
 
   root.addChild(circleMask);
+  root.addChild(pebbles);
   root.addChild(fishLayer);
+  root.addChild(bubblesGfx);
   root.addChild(s.water);
   root.mask = circleMask;
 
@@ -674,15 +748,24 @@ async function createWaterSim(host: HTMLDivElement, snap: Snap): Promise<WaterSi
   }
 
   applyCircleMask(s);
+  drawPebbles(s);
   placeFish(s);
   updateWater(s);
   updateFish(s, 0);
 
   app.stage.addChild(root);
+  app.ticker.maxFPS = 40;
   app.ticker.add((ticker) => {
     const dt = Math.min(ticker.deltaMS / 1000, 0.05);
     tick(s, dt);
   });
+
+  const onVisibility = () => {
+    if (destroyed) return;
+    if (document.hidden) app.ticker.stop();
+    else app.ticker.start();
+  };
+  document.addEventListener("visibilitychange", onVisibility);
 
   let destroyed = false;
   const observer = new ResizeObserver(() => {
@@ -696,6 +779,7 @@ async function createWaterSim(host: HTMLDivElement, snap: Snap): Promise<WaterSi
     s.cx = width / 2;
     s.cy = width / 2;
     applyCircleMask(s);
+    drawPebbles(s);
     placeFish(s);
   });
 
@@ -703,6 +787,7 @@ async function createWaterSim(host: HTMLDivElement, snap: Snap): Promise<WaterSi
 
   (s as unknown as { destroyExtra: () => void }).destroyExtra = () => {
     destroyed = true;
+    document.removeEventListener("visibilitychange", onVisibility);
     observer.disconnect();
   };
   return s;
@@ -713,18 +798,44 @@ export function PixiWater({
   running,
   paused,
   completedPoints,
+  activeKoiIds = ["terracotta-koi"],
+  pondTheme = "nord-frost",
+  focusMinutes = 0,
+  focusSessions = 0,
 }: {
   waterLevel: number;
   running: boolean;
   paused: boolean;
   completedPoints: number;
+  activeKoiIds?: string[];
+  pondTheme?: string;
+  focusMinutes?: number;
+  focusSessions?: number;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const simRef = useRef<WaterSim | null>(null);
-  const snapRef = useRef<Snap>({ waterLevel, running, paused, completedPoints });
+  const snapRef = useRef<Snap>({
+    waterLevel,
+    running,
+    paused,
+    completedPoints,
+    activeKoiIds,
+    pondTheme,
+    focusMinutes,
+    focusSessions,
+  });
 
   useEffect(() => {
-    snapRef.current = { waterLevel, running, paused, completedPoints };
+    snapRef.current = {
+      waterLevel,
+      running,
+      paused,
+      completedPoints,
+      activeKoiIds,
+      pondTheme,
+      focusMinutes,
+      focusSessions,
+    };
     const store = simRef.current;
     if (store) Object.assign(store.snap, snapRef.current);
   });

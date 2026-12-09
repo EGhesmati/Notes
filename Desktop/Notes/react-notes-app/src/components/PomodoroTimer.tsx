@@ -439,12 +439,24 @@ export function PomodoroTimer({
   notes = [],
   focusedNoteId = null,
   onFocusedNoteChange,
+  activeKoiIds = ["terracotta-koi"],
+  pondTheme = "nord-frost",
+  focusMinutes = 0,
+  focusSessions = 0,
+  pondStageLabel,
+  onOpenPond,
 }: {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   notes?: readonly NoteItem[];
   focusedNoteId?: number | null;
   onFocusedNoteChange?: (id: number | null) => void;
+  activeKoiIds?: string[];
+  pondTheme?: string;
+  focusMinutes?: number;
+  focusSessions?: number;
+  pondStageLabel?: string;
+  onOpenPond?: () => void;
 }) {
   const { user, isOffline } = useAuth();
   const userId = user?.id ?? 0;
@@ -1370,7 +1382,21 @@ export function PomodoroTimer({
               pomodoroProgress={pomodoroProgress}
               completedPoints={ascent}
               totalPoints={totalPoints}
+              activeKoiIds={activeKoiIds}
+              pondTheme={pondTheme}
+              focusMinutes={focusMinutes}
+              focusSessions={focusSessions}
             />
+            {pondStageLabel && onOpenPond && (
+              <button
+                type="button"
+                onClick={onOpenPond}
+                className="mt-2 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              >
+                <span>{pondStageLabel}</span>
+                <ChevronRight className="h-3 w-3 opacity-70" />
+              </button>
+            )}
           </div>
 
           {/* 2. Primary Start / Pause Control */}

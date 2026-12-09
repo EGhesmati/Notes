@@ -25,6 +25,7 @@ import {
   ChevronDown,
   SlidersHorizontal,
   WifiOff,
+  Award,
 } from "lucide-react";
 import { AppIcon } from "@/components/AppIcon";
 import { BirthdayHeader } from "@/components/BirthdayHeader";
@@ -32,12 +33,17 @@ import { useTheme } from "@/hooks/use-theme";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useUserNotes } from "@/hooks/use-user-notes";
 import { usePomodoroStats, timePerNoteMap } from "@/hooks/use-pomodoro-stats";
+import { useAwards } from "@/hooks/use-awards";
+import { getAwardById } from "@/lib/awards";
 import { changePassword, changeUsername } from "@/lib/api";
 import { PomodoroTimer } from "@/components/PomodoroTimer";
 import PomodoroStats from "@/components/PomodoroStats";
 import { AmbientSoundPlayer } from "@/components/AmbientSoundPlayer";
 import { UpcomingReminders } from "@/components/UpcomingReminders";
 import { TimeChips } from "@/components/TimeChips";
+import { AwardAvatar, EquippedBadgePill } from "@/components/AwardAvatar";
+import { AwardsDialog, type AwardsTab } from "@/components/AwardsDialog";
+import { AwardToast } from "@/components/AwardToast";
 import { useAuth } from "@/lib/auth-context";
 import { LoginPage } from "@/pages/LoginPage";
 import { NOTE_COLORS, PRIORITY_BADGE } from "@/types";
@@ -113,6 +119,11 @@ function AppShell({
 
   const { stats: pomoStats } = usePomodoroStats(userId);
   const timeOnNote = useMemo(() => timePerNoteMap(pomoStats), [pomoStats]);
+  const awards = useAwards({ userId, notes, pomoStats, isOffline });
+  const equippedBadge = useMemo(
+    () => getAwardById(awards.profile.equippedBadge),
+    [awards.profile.equippedBadge],
+  );
 
   const [search, setSearch] = useState("");
 
@@ -124,6 +135,18 @@ function AppShell({
   const [showSignOut, setShowSignOut] = useState(false);
   const [showTrash, setShowTrash] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
+  const [showAwards, setShowAwards] = useState(false);
+  const [awardsTab, setAwardsTab] = useState<AwardsTab>("badges");
+
+  const openAwards = useCallback(
+    (tab: AwardsTab = "badges") => {
+      setActivePanel(null);
+      setAwardsTab(tab);
+      setShowAwards(true);
+      awards.markAllSeen();
+    },
+    [awards],
+  );
 
   const [view, setView] = useState<NotesViewMode>(() => {
     try {
@@ -321,6 +344,12 @@ function AppShell({
               notes={notes}
               focusedNoteId={focusedNoteId}
               onFocusedNoteChange={setFocusedNoteId}
+              activeKoiIds={awards.activeKoiIds}
+              pondTheme={awards.profile.pondTheme}
+              focusMinutes={awards.metrics.focusMinutes}
+              focusSessions={awards.metrics.focusSessions}
+              pondStageLabel={`Stage ${awards.growth.stage.level} · ${awards.growth.stage.name} · ${awards.activeKoiIds.length}/5 fish`}
+              onOpenPond={() => openAwards("pond")}
             />
             <AmbientSoundPlayer
               open={activePanel === "sound"}
@@ -331,6 +360,26 @@ function AppShell({
               onOpenChange={(v) => setActivePanel(v ? "stats" : null)}
               notes={notes}
             />
+            <Button
+              variant="ghost"
+              onClick={() => openAwards("badges")}
+              aria-label={`Awards (${awards.unlockedCount} of ${awards.totalCount} earned)`}
+              title={`Awards (${awards.unlockedCount}/${awards.totalCount})`}
+              className={`relative h-9 min-w-9 gap-1.5 rounded-lg px-2 sm:h-8 sm:min-w-0 sm:px-2.5 text-xs font-medium transition-colors ${
+                showAwards
+                  ? "bg-primary/15 text-[#235670] dark:text-primary"
+                  : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+              }`}
+            >
+              <Award className="h-4 w-4 shrink-0" />
+              <span className="hidden md:inline">Awards</span>
+              {awards.unseenCount > 0 && (
+                <span
+                  className="absolute right-1 top-1 h-2 w-2 rounded-full bg-primary ring-2 ring-card"
+                  aria-hidden="true"
+                />
+              )}
+            </Button>
             <UpcomingReminders
               open={activePanel === "reminders"}
               onOpenChange={(v) => setActivePanel(v ? "reminders" : null)}
@@ -365,11 +414,20 @@ function AppShell({
                   <Button
                     variant="ghost"
                     aria-label="Account and preferences"
-                    className="h-9 min-w-9 gap-1.5 rounded-lg px-2 sm:h-8 sm:min-w-0 sm:px-2.5 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    className="h-9 min-w-9 gap-1.5 rounded-lg px-1.5 sm:h-8 sm:min-w-0 sm:px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
                   >
-                    <UserRound className="h-4 w-4 shrink-0" />
+                    <AwardAvatar avatarId={awards.profile.equippedAvatar} size={22} />
                     {user?.name && (
-                      <span className="hidden max-w-24 truncate sm:inline">{user.name}</span>
+                      <span className="hidden max-w-24 truncate sm:inline text-foreground/90">
+                        {user.name}
+                      </span>
+                    )}
+                    {equippedBadge && (
+                      <EquippedBadgePill
+                        award={equippedBadge}
+                        compact
+                        className="hidden sm:inline-flex"
+                      />
                     )}
                     <ChevronDown className="hidden h-3.5 w-3.5 opacity-60 sm:inline" />
                   </Button>
@@ -377,15 +435,37 @@ function AppShell({
               />
               <BaseMenu.Portal>
                 <BaseMenu.Positioner align="end" sideOffset={8} className="z-50">
-                  <BaseMenu.Popup className="min-w-48 overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-xl outline-none transition-all duration-150 data-starting-style:scale-[0.98] data-starting-style:opacity-0 data-ending-style:scale-[0.98] data-ending-style:opacity-0">
-                    <div className="mb-1 border-b border-border/60 px-2.5 py-2">
-                      <p className="truncate text-xs font-semibold text-foreground">
-                        {user?.name || "Workspace"}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        {isOffline ? "Offline · saved on this device" : "Synced account"}
-                      </p>
+                  <BaseMenu.Popup className="min-w-52 overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-xl outline-none transition-all duration-150 data-starting-style:scale-[0.98] data-starting-style:opacity-0 data-ending-style:scale-[0.98] data-ending-style:opacity-0">
+                    <div className="mb-1 flex items-center gap-2.5 border-b border-border/60 px-2.5 py-2">
+                      <AwardAvatar avatarId={awards.profile.equippedAvatar} size={32} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-foreground">
+                          {user?.name || "Workspace"}
+                        </p>
+                        {equippedBadge ? (
+                          <div className="mt-1">
+                            <EquippedBadgePill award={equippedBadge} compact />
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-muted-foreground">
+                            {isOffline ? "Offline · saved on this device" : "Synced account"}
+                          </p>
+                        )}
+                      </div>
                     </div>
+
+                    <BaseMenu.Item
+                      onClick={() => openAwards("badges")}
+                      className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground outline-none data-highlighted:bg-secondary"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Award className="h-3.5 w-3.5 text-primary" />
+                        Awards & Profile
+                      </span>
+                      <span className="tabular-nums text-[11px] text-muted-foreground">
+                        {awards.unlockedCount}/{awards.totalCount}
+                      </span>
+                    </BaseMenu.Item>
 
                     {!isOffline && (
                       <BaseMenu.Item
@@ -756,6 +836,21 @@ function AppShell({
         onRestore={restoreNote}
         onDelete={deleteNotePermanent}
         onClose={() => setShowTrash(false)}
+      />
+
+      <AwardsDialog
+        open={showAwards}
+        onOpenChange={setShowAwards}
+        userName={user?.name || "Workspace"}
+        awards={awards}
+        activeTab={awardsTab}
+        onActiveTabChange={setAwardsTab}
+      />
+
+      <AwardToast
+        award={awards.toastAward}
+        onDismiss={awards.dismissToast}
+        onOpenAwards={() => openAwards("badges")}
       />
 
       <ConfirmModal
