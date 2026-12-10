@@ -1,5 +1,10 @@
 import type { TimerPhase } from "./PomodoroTimer";
 import { PixiWater } from "./PixiWater";
+import {
+  computeTimerVisualPoints,
+  computeVesselWaterLevel,
+  fishCountForProgress,
+} from "@/lib/timer-fish";
 
 function formatTime(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -45,10 +50,15 @@ export function ClimbTimer({
 }) {
   const isFocus = phase === "focus";
   const paused = !running && secondsLeft !== duration;
-  const visualPoints = completedPoints + (isFocus ? Math.min(1, Math.max(0, pomodoroProgress)) : 0);
-  const rawLevel = Math.min(1, Math.max(0, visualPoints / Math.max(1, totalPoints)));
-  // Always keep a calm shallow base pool (22%) so active koi greet you even at 0 sessions today.
-  const waterLevel = 0.22 + rawLevel * 0.78;
+  const visualPoints = computeTimerVisualPoints({
+    phase,
+    secondsLeft,
+    running,
+    completedPoints,
+    pomodoroProgress,
+  });
+  const waterLevel = computeVesselWaterLevel(visualPoints, totalPoints);
+  const fishCount = fishCountForProgress(visualPoints);
   const status = isFocus && secondsLeft <= 0 && !running
     ? "Focus complete"
     : running ? PHASE_STATUS[phase] : paused ? "Paused" : "Ready";
@@ -61,6 +71,7 @@ export function ClimbTimer({
           running={running}
           paused={paused}
           completedPoints={Math.floor(visualPoints)}
+          fishCount={fishCount}
           activeKoiIds={activeKoiIds}
           pondTheme={pondTheme}
           focusMinutes={focusMinutes}

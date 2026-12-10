@@ -27,6 +27,7 @@ import { useAuth } from "@/lib/auth-context";
 import { recordCompletion, usePomodoroStats, getDailyGoal, todaysFocus, getAscent, incrementAscent, resetAscent, setAscent as setAscentPoints } from "@/hooks/use-pomodoro-stats";
 import { NoteSelect } from "./NoteSelect";
 import { ClimbTimer } from "./ClimbTimer";
+import { computeTimerVisualPoints, fishCountForProgress } from "@/lib/timer-fish";
 import { ambientSound } from "@/lib/ambient-sound";
 import type { NoteItem } from "@/types";
 
@@ -1289,6 +1290,15 @@ export function PomodoroTimer({
     phase === "focus" ? Math.max(0, focusMin * 60 - secondsLeft - recordedPartialSeconds) : 0;
 
   const cycleInCycle = Math.min(totalPoints, Math.max(0, ascent));
+  const swimmingFishCount = fishCountForProgress(
+    computeTimerVisualPoints({
+      phase,
+      secondsLeft,
+      running,
+      completedPoints: ascent,
+      pomodoroProgress,
+    }),
+  );
 
   return (
     <MotionConfig reducedMotion="user">
@@ -1393,7 +1403,9 @@ export function PomodoroTimer({
                 onClick={onOpenPond}
                 className="mt-2 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
               >
-                <span>{pondStageLabel}</span>
+                <span>
+                  {pondStageLabel} · {swimmingFishCount} fish
+                </span>
                 <ChevronRight className="h-3 w-3 opacity-70" />
               </button>
             )}

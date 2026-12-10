@@ -157,7 +157,7 @@ export function AwardsDialog({
               <span className="tabular-nums font-medium text-foreground">
                 {awards.activeKoiIds.length}/{MAX_ACTIVE_KOI}
               </span>{" "}
-              fish swimming ·{" "}
+              koi styles ·{" "}
               <span className="tabular-nums font-medium text-foreground">
                 {unlockedAvatarCount}/{AVATAR_CATALOG.length}
               </span>{" "}
@@ -597,7 +597,7 @@ export function AwardsDialog({
                       Stage {awards.growth.stage.level} · {awards.growth.stage.name}
                     </span>
                     <span className="rounded-full bg-primary/12 px-2 py-0.5 text-[10px] font-medium tabular-nums text-[#235670] dark:bg-primary/18 dark:text-primary">
-                      {awards.activeKoiIds.length}/{MAX_ACTIVE_KOI} swimming
+                      {awards.activeKoiIds.length}/{MAX_ACTIVE_KOI} styles active
                     </span>
                   </div>
                   <p className="mt-0.5 text-xs text-muted-foreground">
@@ -644,7 +644,7 @@ export function AwardsDialog({
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="text-sm font-semibold text-foreground">Koi Collection</h3>
                 <span className="text-xs text-muted-foreground">
-                  Pick up to {MAX_ACTIVE_KOI} unlocked fish to swim in Focus
+                  Pick up to {MAX_ACTIVE_KOI} unlocked koi styles — 2 fish join per pom
                 </span>
               </div>
               <div className="mt-2.5 divide-y divide-border/70 overflow-hidden rounded-xl border border-border bg-card">
@@ -698,9 +698,9 @@ export function AwardsDialog({
                             onClick={() => awards.toggleActiveKoi(koi.id)}
                             title={
                               isOnlySwimmer
-                                ? "At least 1 fish must stay in your pond"
+                                ? "At least 1 koi style must stay active"
                                 : !swimming && atMax
-                                  ? `Max ${MAX_ACTIVE_KOI} fish swimming — remove one first`
+                                  ? `Max ${MAX_ACTIVE_KOI} koi styles active — remove one first`
                                   : undefined
                             }
                             className="h-7 rounded-lg px-2.5 text-xs"
@@ -708,7 +708,7 @@ export function AwardsDialog({
                             {swimming ? (
                               <>
                                 <Check className="h-3 w-3" />
-                                Swimming
+                                Active
                               </>
                             ) : (
                               "Add to pond"

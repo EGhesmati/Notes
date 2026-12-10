@@ -17,6 +17,7 @@ import {
   type KoiMarkingStyle,
   type KoiUnlockDefinition,
 } from "@/lib/awards";
+import { MAX_VESSEL_FISH } from "@/lib/timer-fish";
 
 const SURFACE_SEGMENTS = 96;
 const TAU = Math.PI * 2;
@@ -82,21 +83,51 @@ interface FishSpec {
   palette: KoiPalette;
 }
 
-const FISH_SPECS: FishSpec[] = KOI_UNLOCKS.map((k: KoiUnlockDefinition) => ({
-  id: k.id,
-  markings: k.markings,
-  lane: k.lane,
-  size: k.size,
-  frac: k.frac,
-  speed: k.speed,
-  phase: k.phase,
-  alpha: k.alpha,
-  palette: k.palette,
-}));
+const KOI_SPECIES_MAP = new Map<string, FishSpec>(
+  KOI_UNLOCKS.map((k: KoiUnlockDefinition) => [
+    k.id,
+    {
+      id: k.id,
+      markings: k.markings,
+      lane: k.lane,
+      size: k.size,
+      frac: k.frac,
+      speed: k.speed,
+      phase: k.phase,
+      alpha: k.alpha,
+      palette: k.palette,
+    },
+  ]),
+);
+
+const DEFAULT_KOI_SPEC =
+  KOI_SPECIES_MAP.get("terracotta-koi") ?? Array.from(KOI_SPECIES_MAP.values())[0];
+
+interface FishSlotLayout {
+  lane: number;
+  frac: number;
+  phase: number;
+  speedJitter: number;
+  sizeJitter: number;
+  initialDir: 1 | -1;
+}
+
+function getSlotLayout(slotIndex: number): FishSlotLayout {
+  // Low-discrepancy golden/plastic-ratio offsets keep any prefix of N fish
+  // evenly distributed across depth and horizontal lanes without clumping.
+  const frac = 0.22 + (((slotIndex * 0.61803398875 + 0.38) % 1) * 0.58);
+  const lane = ((slotIndex * 0.7548776662 + 0.21) % 1) * 1.24 - 0.62;
+  const phase = (slotIndex * 1.61803398875 * TAU) % TAU;
+  const speedJitter = 0.86 + ((slotIndex * 0.41421356) % 1) * 0.28;
+  const sizeJitter = 0.9 + ((slotIndex * 0.31830988) % 1) * 0.18;
+  const initialDir: 1 | -1 = slotIndex % 2 === 0 ? 1 : -1;
+  return { lane, frac, phase, speedJitter, sizeJitter, initialDir };
+}
 
 interface FishSim {
   gfx: Graphics;
-  spec: FishSpec;
+  slotIndex: number;
+  layout: FishSlotLayout;
   x: number;
   y: number;
   vx: number;
@@ -105,7 +136,7 @@ interface FishSim {
   pitch: number; // gentle side-view climb/dive tilt
   swimPhase: number;
   turnTargetDir: number;
-  baseSpeed: number;
+  spawnAlpha: number; // 0..1 smooth entrance/exit when fish count changes
 }
 
 interface Snap {
@@ -113,6 +144,7 @@ interface Snap {
   running: boolean;
   paused: boolean;
   completedPoints: number;
+  fishCount: number;
   activeKoiIds: string[];
   pondTheme: string;
   focusMinutes: number;
@@ -152,6 +184,7 @@ interface WaterSim {
   rippleE: number;
   rippleT: number;
   lastCompleted: number;
+  lastFishCount: number;
   reduced: boolean;
   snap: Snap;
 }
@@ -397,15 +430,41 @@ function drawSideKoi(
   g.circle(eyeX + eyeR * 0.28, eyeY - eyeR * 0.28, eyeR * 0.38).fill({ color: 0xffffff, alpha: 0.9 });
 }
 
+function ensureFishPool(s: WaterSim, targetCount: number, instant = false): void {
+  const clamped = Math.max(0, Math.min(MAX_VESSEL_FISH, targetCount));
+  const column = Math.max(12, s.cur * s.h);
+  while (s.fishes.length < clamped) {
+    const slotIndex = s.fishes.length;
+    const layout = getSlotLayout(slotIndex);
+    const gfx = new Graphics();
+    const dir = layout.initialDir;
+    const f: FishSim = {
+      gfx,
+      slotIndex,
+      layout,
+      x: s.cx + layout.lane * s.R * 0.72,
+      y: s.h - column + layout.frac * column,
+      vx: dir * 0.72 * layout.speedJitter * s.w * 0.055,
+      vy: 0,
+      facing: dir,
+      pitch: 0,
+      swimPhase: layout.phase * 2,
+      turnTargetDir: dir,
+      spawnAlpha: instant || s.reduced ? 1 : 0,
+    };
+    s.fishes.push(f);
+    s.fishLayer.addChild(gfx);
+  }
+}
+
 function placeFish(s: WaterSim): void {
+  const column = Math.max(10, s.cur * s.h);
   for (const f of s.fishes) {
-    f.baseSpeed = f.spec.speed * s.w * 0.068;
     if (f.x <= 0 || f.x >= s.w) {
-      f.x = s.cx + f.spec.lane * s.R * 0.72;
+      f.x = s.cx + f.layout.lane * s.R * 0.72;
     }
-    const column = Math.max(10, s.cur * s.h);
     if (f.y <= 0 || f.y >= s.h) {
-      f.y = s.h - column + f.spec.frac * column;
+      f.y = s.h - column + f.layout.frac * column;
     }
   }
 }
@@ -465,20 +524,39 @@ function updateFish(s: WaterSim, dt: number): void {
   const motion = s.reduced ? 0.1 : 1;
   const { stage } = getKoiGrowthStage(s.snap.focusMinutes);
   const activeList = s.snap.activeKoiIds.length > 0 ? s.snap.activeKoiIds : ["terracotta-koi"];
+  const targetCount = Math.max(0, Math.min(MAX_VESSEL_FISH, Math.floor(s.snap.fishCount)));
+
+  if (targetCount > s.fishes.length) {
+    ensureFishPool(s, targetCount, false);
+  }
+
+  // Gently scale koi slightly smaller as the school grows beyond 4 fish so
+  // larger counts across a full cycle stay balanced and readable.
+  const crowdScale =
+    targetCount <= 4 ? 1 : Math.max(0.58, 1 - Math.log2(targetCount / 4) * 0.13);
+  const waterFade = smoothstep(0.03, 0.11, s.cur);
 
   for (const f of s.fishes) {
-    const spec = f.spec;
-    if (!activeList.includes(spec.id)) {
-      f.gfx.visible = false;
-      continue;
+    const isActiveSlot = f.slotIndex < targetCount;
+    if (s.reduced) {
+      f.spawnAlpha = isActiveSlot ? 1 : 0;
+    } else if (isActiveSlot) {
+      f.spawnAlpha = Math.min(1, f.spawnAlpha + dt / 0.55);
+    } else {
+      f.spawnAlpha = Math.max(0, f.spawnAlpha - dt / 0.35);
     }
-    const fade = smoothstep(0.04, 0.16, s.cur);
+
+    const fade = waterFade * f.spawnAlpha;
     if (fade <= 0.003 || column < 8) {
       f.gfx.visible = false;
       continue;
     }
 
-    const len = spec.size * stage.scaleMod * s.w * 0.135;
+    const speciesId = activeList[f.slotIndex % activeList.length];
+    const spec = KOI_SPECIES_MAP.get(speciesId) ?? DEFAULT_KOI_SPEC;
+    const baseSpeed = spec.speed * f.layout.speedJitter * s.w * 0.068;
+
+    const len = spec.size * f.layout.sizeJitter * stage.scaleMod * crowdScale * s.w * 0.135;
     const tailMod = stage.tailMod * (spec.markings === "butterfly" ? 1.28 : 1.0);
     f.gfx.visible = true;
     f.gfx.alpha = spec.alpha * fade;
@@ -486,8 +564,10 @@ function updateFish(s: WaterSim, dt: number): void {
     const surfMean = s.h - column;
     const targetY =
       surfMean +
-      spec.frac * column +
-      Math.sin(s.time * 0.58 * motion + spec.phase * 2.1) * Math.min(5.5, column * 0.1) * motion;
+      f.layout.frac * column +
+      Math.sin(s.time * 0.58 * motion + f.layout.phase * 2.1) *
+        Math.min(5.5, column * 0.1) *
+        motion;
 
     // Respect circular vessel chord at fish's vertical level
     const dyFromCenter = f.y - s.cy;
@@ -503,7 +583,7 @@ function updateFish(s: WaterSim, dt: number): void {
     }
 
     const speedMod = s.snap.running ? 1.0 : s.snap.paused ? 0.42 : 0.68;
-    const desiredVx = f.turnTargetDir * f.baseSpeed * speedMod * motion;
+    const desiredVx = f.turnTargetDir * baseSpeed * speedMod * motion;
     const desiredVy = (targetY - f.y) * 1.05 * motion;
 
     const steerRate = 1 - Math.exp(-dt * 2.2);
@@ -516,8 +596,12 @@ function updateFish(s: WaterSim, dt: number): void {
     const surfAt = surfaceYAt(s, f.x);
     const minY = surfAt + len * 0.28;
     const maxY = s.h - len * 0.26;
-    if (f.y < minY) f.y = minY;
-    if (f.y > maxY) f.y = maxY;
+    if (minY >= maxY) {
+      f.y = (minY + maxY) * 0.5;
+    } else {
+      if (f.y < minY) f.y = minY;
+      if (f.y > maxY) f.y = maxY;
+    }
     if (f.x < minX) f.x = minX;
     if (f.x > maxX) f.x = maxX;
 
@@ -533,13 +617,14 @@ function updateFish(s: WaterSim, dt: number): void {
     const targetPitch = Math.max(-0.16, Math.min(0.16, rawPitch));
     f.pitch += (targetPitch - f.pitch) * (1 - Math.exp(-dt * 4.0));
 
-    const strokeRate = (2.5 + (speedMag / Math.max(1, f.baseSpeed)) * 2.0) * motion;
+    const strokeRate = (2.5 + (speedMag / Math.max(1, baseSpeed)) * 2.0) * motion;
     f.swimPhase += dt * strokeRate;
 
+    const enterScale = 0.78 + 0.22 * f.spawnAlpha;
     drawSideKoi(f.gfx, len, f.swimPhase, spec.palette, s.reduced, tailMod, spec.markings, stage.shimmer);
     f.gfx.x = f.x;
     f.gfx.y = f.y;
-    f.gfx.scale.set(clampedFacing, 1);
+    f.gfx.scale.set(clampedFacing * enterScale, enterScale);
     f.gfx.rotation = f.pitch * Math.sign(clampedFacing);
   }
 }
@@ -573,8 +658,11 @@ function tick(s: WaterSim, dt: number): void {
   s.time += dt;
   const snap = s.snap;
 
-  if (snap.completedPoints > s.lastCompleted) {
-    s.lastCompleted = snap.completedPoints;
+  const completedIncreased = snap.completedPoints > s.lastCompleted;
+  const fishIncreased = snap.fishCount > s.lastFishCount && s.cur > 0.02;
+  s.lastCompleted = snap.completedPoints;
+  s.lastFishCount = snap.fishCount;
+  if (completedIncreased || fishIncreased) {
     fireRipple(s);
   }
 
@@ -713,6 +801,7 @@ async function createWaterSim(host: HTMLDivElement, snap: Snap): Promise<WaterSi
     rippleE: 0,
     rippleT: 0,
     lastCompleted: snap.completedPoints,
+    lastFishCount: snap.fishCount,
     reduced,
     snap,
   };
@@ -726,26 +815,7 @@ async function createWaterSim(host: HTMLDivElement, snap: Snap): Promise<WaterSi
   root.addChild(s.water);
   root.mask = circleMask;
 
-  for (let i = 0; i < FISH_SPECS.length; i++) {
-    const spec = FISH_SPECS[i];
-    const gfx = new Graphics();
-    const dir = i % 2 === 0 ? 1 : -1;
-    const f: FishSim = {
-      gfx,
-      spec,
-      x: cx + spec.lane * R * 0.72,
-      y: h - Math.max(12, snap.waterLevel * h) * (1 - spec.frac),
-      vx: dir * spec.speed * w * 0.055,
-      vy: 0,
-      facing: dir,
-      pitch: 0,
-      swimPhase: spec.phase * 2,
-      turnTargetDir: dir,
-      baseSpeed: spec.speed * w * 0.068,
-    };
-    s.fishes.push(f);
-    fishLayer.addChild(gfx);
-  }
+  ensureFishPool(s, snap.fishCount, true);
 
   applyCircleMask(s);
   drawPebbles(s);
@@ -798,6 +868,7 @@ export function PixiWater({
   running,
   paused,
   completedPoints,
+  fishCount = 0,
   activeKoiIds = ["terracotta-koi"],
   pondTheme = "nord-frost",
   focusMinutes = 0,
@@ -807,6 +878,7 @@ export function PixiWater({
   running: boolean;
   paused: boolean;
   completedPoints: number;
+  fishCount?: number;
   activeKoiIds?: string[];
   pondTheme?: string;
   focusMinutes?: number;
@@ -819,6 +891,7 @@ export function PixiWater({
     running,
     paused,
     completedPoints,
+    fishCount,
     activeKoiIds,
     pondTheme,
     focusMinutes,
@@ -831,6 +904,7 @@ export function PixiWater({
       running,
       paused,
       completedPoints,
+      fishCount,
       activeKoiIds,
       pondTheme,
       focusMinutes,

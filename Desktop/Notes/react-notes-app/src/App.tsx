@@ -348,7 +348,7 @@ function AppShell({
               pondTheme={awards.profile.pondTheme}
               focusMinutes={awards.metrics.focusMinutes}
               focusSessions={awards.metrics.focusSessions}
-              pondStageLabel={`Stage ${awards.growth.stage.level} · ${awards.growth.stage.name} · ${awards.activeKoiIds.length}/5 fish`}
+              pondStageLabel={`Stage ${awards.growth.stage.level} · ${awards.growth.stage.name}`}
               onOpenPond={() => openAwards("pond")}
             />
             <AmbientSoundPlayer
