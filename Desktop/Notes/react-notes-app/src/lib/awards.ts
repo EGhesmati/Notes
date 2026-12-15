@@ -3,7 +3,7 @@ import type { PomoStat } from "@/hooks/use-pomodoro-stats";
 import { calculateStreak, todaysFocus } from "@/hooks/use-pomodoro-stats";
 
 export type AwardCategory = "focus" | "rhythm" | "notes";
-export type AwardTier = "frost" | "glacial" | "aurora";
+export type AwardTier = "frost" | "glacial" | "aurora" | "solstice";
 
 export const TIER_STYLES: Record<
   AwardTier,
@@ -27,6 +27,12 @@ export const TIER_STYLES: Record<
     pill: "bg-[#73537d]/14 text-[#5c3e66] dark:bg-[#b48ead]/18 dark:text-[#d1b4cc]",
     label: "Aurora",
   },
+  solstice: {
+    surface: "bg-[#b53e37]/12 border-[#b53e37]/30 dark:bg-[#e07b72]/16 dark:border-[#e07b72]/34",
+    ink: "text-[#822823] dark:text-[#f5b6b0]",
+    pill: "bg-[#b53e37]/12 text-[#822823] dark:bg-[#e07b72]/18 dark:text-[#f5b6b0]",
+    label: "Solstice",
+  },
 };
 
 export interface AwardMetrics {
@@ -34,11 +40,18 @@ export interface AwardMetrics {
   focusMinutes: number;
   linkedFocusSessions: number;
   streakDays: number;
+  bestStreakDays: number;
   todayFocusMinutes: number;
   dailyGoalMinutes: number;
   dailyGoalReached: boolean;
+  dailyGoalDaysCount: number;
+  maxDailyMinutes: number;
+  maxWeeklyMinutes: number;
+  deepSessionsCount: number;
+  maxFocusMinutesOnSingleNote: number;
   totalNotes: number;
   completedNotes: number;
+  completedHighPriorityNotes: number;
   uniqueTags: number;
 }
 
@@ -61,7 +74,15 @@ export interface AwardDefinition {
     | "check-circle"
     | "layers"
     | "sun"
-    | "award";
+    | "award"
+    | "mountain"
+    | "trophy"
+    | "shield"
+    | "zap"
+    | "calendar"
+    | "target"
+    | "gem"
+    | "orbit";
   unlocksAvatarId?: string;
   unlocksKoiId?: string;
   unlocksPondThemeId?: string;
@@ -78,7 +99,7 @@ export interface AvatarDefinition {
   accentDark: string;
 }
 
-export type KoiMarkingStyle = "classic" | "kohaku" | "butterfly" | "shimmer";
+export type KoiMarkingStyle = "classic" | "kohaku" | "butterfly" | "shimmer" | "tancho";
 
 export interface KoiUnlockDefinition {
   id: string;
@@ -108,8 +129,8 @@ export interface KoiUnlockDefinition {
 }
 
 export interface KoiGrowthStage {
-  level: 1 | 2 | 3 | 4;
-  id: "hatchling" | "young" | "flowing" | "elder";
+  level: 1 | 2 | 3 | 4 | 5;
+  id: "hatchling" | "young" | "flowing" | "elder" | "sovereign";
   name: string;
   subtitle: string;
   minMinutes: number;
@@ -159,6 +180,16 @@ export const KOI_GROWTH_STAGES: readonly KoiGrowthStage[] = [
     minMinutes: 1500,
     scaleMod: 1.15,
     tailMod: 1.32,
+    shimmer: true,
+  },
+  {
+    level: 5,
+    id: "sovereign",
+    name: "Solstice Sovereign",
+    subtitle: "Luminous 100h sovereign koi with grand ribbon veil",
+    minMinutes: 6000,
+    scaleMod: 1.2,
+    tailMod: 1.42,
     shimmer: true,
   },
 ] as const;
@@ -319,6 +350,77 @@ export const AWARD_CATALOG: readonly AwardDefinition[] = [
     progress: (m) => ({ current: Math.min(m.focusMinutes, 6000), target: 6000, unit: "min" }),
   },
   {
+    id: "century-sessions",
+    title: "Hundred Ripples",
+    badgeLabel: "100 Ripples",
+    description: "Complete 100 focus sessions in the koi vessel.",
+    category: "focus",
+    tier: "aurora",
+    icon: "trophy",
+    progress: (m) => ({ current: Math.min(m.focusSessions, 100), target: 100, unit: "sessions" }),
+  },
+  {
+    id: "deep-sixty-club",
+    title: "Deep Current Craft",
+    badgeLabel: "Deep Craft",
+    description: "Complete 10 uninterrupted focus sessions of 60 minutes or longer.",
+    category: "focus",
+    tier: "aurora",
+    icon: "zap",
+    unlocksKoiId: "obsidian-showa",
+    progress: (m) => ({ current: Math.min(m.deepSessionsCount, 10), target: 10, unit: "60m+ sessions" }),
+  },
+  {
+    id: "anchored-master",
+    title: "Tethered Mind",
+    badgeLabel: "Tethered",
+    description: "Complete 50 focus sessions linked directly to a note.",
+    category: "focus",
+    tier: "aurora",
+    icon: "target",
+    progress: (m) => ({ current: Math.min(m.linkedFocusSessions, 50), target: 50, unit: "linked" }),
+  },
+  {
+    id: "single-note-devotion",
+    title: "Monolith Focus",
+    badgeLabel: "Monolith",
+    description: "Invest 600 minutes (10 hours) of linked focus into a single note.",
+    category: "focus",
+    tier: "aurora",
+    icon: "gem",
+    unlocksAvatarId: "obsidian-monolith",
+    progress: (m) => ({
+      current: Math.min(m.maxFocusMinutesOnSingleNote, 600),
+      target: 600,
+      unit: "min on 1 note",
+    }),
+  },
+  {
+    id: "two-hundred-hour-sanctuary",
+    title: "Celestial Sanctuary",
+    badgeLabel: "200h Sanctuary",
+    description: "Accumulate 12,000 minutes (200 hours) of cumulative deep focus.",
+    category: "focus",
+    tier: "solstice",
+    icon: "orbit",
+    unlocksAvatarId: "celestial-stag",
+    unlocksPondThemeId: "polar-aurora",
+    progress: (m) => ({ current: Math.min(m.focusMinutes, 12000), target: 12000, unit: "min" }),
+  },
+  {
+    id: "five-hundred-hour-myth",
+    title: "Polar Zenith",
+    badgeLabel: "500h Zenith",
+    description: "Reach 30,000 minutes (500 hours) of lifetime deep work in Kousha.",
+    category: "focus",
+    tier: "solstice",
+    icon: "crown",
+    unlocksAvatarId: "solar-eclipse",
+    unlocksKoiId: "solstice-sovereign",
+    unlocksPondThemeId: "solstice-gold",
+    progress: (m) => ({ current: Math.min(m.focusMinutes, 30000), target: 30000, unit: "min" }),
+  },
+  {
     id: "daily-goal-met",
     title: "Full Vessel",
     badgeLabel: "Full Vessel",
@@ -344,7 +446,7 @@ export const AWARD_CATALOG: readonly AwardDefinition[] = [
     icon: "flame",
     unlocksAvatarId: "aurora-flame",
     unlocksKoiId: "nord-frost-koi",
-    progress: (m) => ({ current: Math.min(m.streakDays, 3), target: 3, unit: "days" }),
+    progress: (m) => ({ current: Math.min(m.bestStreakDays, 3), target: 3, unit: "days" }),
   },
   {
     id: "seven-day-current",
@@ -357,7 +459,72 @@ export const AWARD_CATALOG: readonly AwardDefinition[] = [
     unlocksAvatarId: "northern-crown",
     unlocksKoiId: "midnight-starlight-koi",
     unlocksPondThemeId: "amber-dawn",
-    progress: (m) => ({ current: Math.min(m.streakDays, 7), target: 7, unit: "days" }),
+    progress: (m) => ({ current: Math.min(m.bestStreakDays, 7), target: 7, unit: "days" }),
+  },
+  {
+    id: "ten-full-vessels",
+    title: "Keeper of Vessels",
+    badgeLabel: "10 Vessels",
+    description: "Reach your daily focus goal on 10 separate calendar days.",
+    category: "rhythm",
+    tier: "aurora",
+    icon: "calendar",
+    progress: (m) => ({ current: Math.min(m.dailyGoalDaysCount, 10), target: 10, unit: "goal days" }),
+  },
+  {
+    id: "iron-day-six",
+    title: "Six-Hour Tide",
+    badgeLabel: "6h Tide",
+    description: "Log 360 minutes (6 hours) of deep focus in a single calendar day.",
+    category: "rhythm",
+    tier: "aurora",
+    icon: "mountain",
+    unlocksAvatarId: "glacial-peak",
+    progress: (m) => ({ current: Math.min(m.maxDailyMinutes, 360), target: 360, unit: "min/day" }),
+  },
+  {
+    id: "fourteen-day-tide",
+    title: "Fortnight Current",
+    badgeLabel: "14d Current",
+    description: "Hold an unbroken 14-day daily focus streak.",
+    category: "rhythm",
+    tier: "aurora",
+    icon: "flame",
+    unlocksAvatarId: "frost-phoenix",
+    progress: (m) => ({ current: Math.min(m.bestStreakDays, 14), target: 14, unit: "days" }),
+  },
+  {
+    id: "summit-day-eight",
+    title: "Eight-Hour Summit",
+    badgeLabel: "8h Summit",
+    description: "Log 480 minutes (8 hours) of deep work within a single day.",
+    category: "rhythm",
+    tier: "solstice",
+    icon: "mountain",
+    unlocksKoiId: "crimson-tancho",
+    progress: (m) => ({ current: Math.min(m.maxDailyMinutes, 480), target: 480, unit: "min/day" }),
+  },
+  {
+    id: "heavy-week-forty",
+    title: "Forty-Hour Fjord",
+    badgeLabel: "40h Week",
+    description: "Accumulate 2,400 minutes (40 hours) of focus in a single calendar week.",
+    category: "rhythm",
+    tier: "solstice",
+    icon: "trophy",
+    progress: (m) => ({ current: Math.min(m.maxWeeklyMinutes, 2400), target: 2400, unit: "min/wk" }),
+  },
+  {
+    id: "thirty-day-solstice",
+    title: "Thirty-Day Solstice",
+    badgeLabel: "30d Solstice",
+    description: "Sustain a 30-day unbroken daily focus streak.",
+    category: "rhythm",
+    tier: "solstice",
+    icon: "crown",
+    unlocksAvatarId: "aurora-crown",
+    unlocksPondThemeId: "midnight-observatory",
+    progress: (m) => ({ current: Math.min(m.bestStreakDays, 30), target: 30, unit: "days" }),
   },
   {
     id: "first-capture",
@@ -397,6 +564,56 @@ export const AWARD_CATALOG: readonly AwardDefinition[] = [
         return { current: Math.min(m.totalNotes, 15), target: 15, unit: "notes" };
       }
       return { current: Math.min(m.uniqueTags, 4), target: 4, unit: "tags" };
+    },
+  },
+  {
+    id: "high-priority-finisher",
+    title: "Calm Under Storm",
+    badgeLabel: "Storm Calm",
+    description: "Complete 15 High-priority notes without losing composure.",
+    category: "notes",
+    tier: "aurora",
+    icon: "shield",
+    unlocksAvatarId: "fjord-lighthouse",
+    progress: (m) => ({
+      current: Math.min(m.completedHighPriorityNotes, 15),
+      target: 15,
+      unit: "high-priority",
+    }),
+  },
+  {
+    id: "fifty-completed",
+    title: "Cleared Horizon",
+    badgeLabel: "50 Cleared",
+    description: "Check off 50 completed notes across your workspace.",
+    category: "notes",
+    tier: "aurora",
+    icon: "check-circle",
+    progress: (m) => ({ current: Math.min(m.completedNotes, 50), target: 50, unit: "done" }),
+  },
+  {
+    id: "grand-archivist",
+    title: "Grand Archivist",
+    badgeLabel: "Archivist",
+    description: "Curate 75 notes and organize them across at least 8 distinct #tags.",
+    category: "notes",
+    tier: "solstice",
+    icon: "layers",
+    unlocksAvatarId: "starlight-astrolabe",
+    progress: (m) => {
+      if (m.totalNotes >= 75 && m.uniqueTags >= 8) {
+        return { current: 75, target: 75, unit: "notes" };
+      }
+      if (m.totalNotes >= 75) {
+        return { current: Math.min(m.uniqueTags, 8), target: 8, unit: "tags" };
+      }
+      if (m.uniqueTags >= 8) {
+        return { current: Math.min(m.totalNotes, 75), target: 75, unit: "notes" };
+      }
+      if (m.totalNotes / 75 <= m.uniqueTags / 8) {
+        return { current: Math.min(m.totalNotes, 75), target: 75, unit: "notes" };
+      }
+      return { current: Math.min(m.uniqueTags, 8), target: 8, unit: "tags" };
     },
   },
 ] as const;
@@ -492,9 +709,19 @@ export const AVATAR_CATALOG: readonly AvatarDefinition[] = [
     id: "celestial-stag",
     name: "Celestial Stag",
     subtitle: "12,000 min (200h) focus",
+    requiredAwardId: "two-hundred-hour-sanctuary",
     requiredMinutes: 12000,
     accentLight: "#5c4270",
     accentDark: "#b48ead",
+  },
+  {
+    id: "solar-eclipse",
+    name: "Solar Eclipse",
+    subtitle: "30,000 min (500h) focus",
+    requiredAwardId: "five-hundred-hour-myth",
+    requiredMinutes: 30000,
+    accentLight: "#822823",
+    accentDark: "#e07b72",
   },
   {
     id: "midnight-lotus",
@@ -534,6 +761,54 @@ export const AVATAR_CATALOG: readonly AvatarDefinition[] = [
     subtitle: "Seven days unbroken",
     requiredAwardId: "seven-day-current",
     accentLight: "#6a4c7d",
+    accentDark: "#b48ead",
+  },
+  {
+    id: "obsidian-monolith",
+    name: "Obsidian Monolith",
+    subtitle: "10h invested in one note",
+    requiredAwardId: "single-note-devotion",
+    accentLight: "#2b3b4e",
+    accentDark: "#88c0d0",
+  },
+  {
+    id: "glacial-peak",
+    name: "Glacial Peak",
+    subtitle: "6 hours in a single day",
+    requiredAwardId: "iron-day-six",
+    accentLight: "#2f6f8f",
+    accentDark: "#9bd0df",
+  },
+  {
+    id: "frost-phoenix",
+    name: "Frost Phoenix",
+    subtitle: "14-day unbroken streak",
+    requiredAwardId: "fourteen-day-tide",
+    accentLight: "#9c4738",
+    accentDark: "#e39b7e",
+  },
+  {
+    id: "fjord-lighthouse",
+    name: "Fjord Lighthouse",
+    subtitle: "15 High-priority notes done",
+    requiredAwardId: "high-priority-finisher",
+    accentLight: "#8a621c",
+    accentDark: "#ebcb8b",
+  },
+  {
+    id: "aurora-crown",
+    name: "Aurora Crown",
+    subtitle: "30-day Solstice streak",
+    requiredAwardId: "thirty-day-solstice",
+    accentLight: "#822823",
+    accentDark: "#f5b6b0",
+  },
+  {
+    id: "starlight-astrolabe",
+    name: "Starlight Astrolabe",
+    subtitle: "75 notes across 8+ #tags",
+    requiredAwardId: "grand-archivist",
+    accentLight: "#4d3d6e",
     accentDark: "#b48ead",
   },
 ] as const;
@@ -758,6 +1033,84 @@ export const KOI_UNLOCKS: readonly KoiUnlockDefinition[] = [
     hexBelly: "#fff8ea",
     hexSpot: "#88c0d0",
   },
+  {
+    id: "obsidian-showa",
+    name: "Obsidian Showa",
+    subtitle: "Velvet polar-ink koi with ember-coral markings — 10× 60m sessions",
+    requiredAwardIds: ["deep-sixty-club"],
+    requiredMinutes: 4500,
+    markings: "kohaku",
+    lane: -0.26,
+    size: 0.85,
+    frac: 0.62,
+    speed: 0.66,
+    phase: 1.7,
+    alpha: 0.93,
+    palette: {
+      body: 0x2f3745,
+      belly: 0xd8dee9,
+      fin: 0xb8c7d9,
+      highlight: 0xeceff4,
+      eye: 0x161b23,
+      spot: 0xd96c5b,
+    },
+    hexBody: "#2f3745",
+    hexFin: "#b8c7d9",
+    hexBelly: "#d8dee9",
+    hexSpot: "#d96c5b",
+  },
+  {
+    id: "crimson-tancho",
+    name: "Crimson Tancho",
+    subtitle: "Snow-porcelain butterfly koi with crimson crown — 8h single day",
+    requiredAwardIds: ["summit-day-eight"],
+    requiredMinutes: 9000,
+    markings: "tancho",
+    lane: 0.14,
+    size: 0.86,
+    frac: 0.36,
+    speed: 0.63,
+    phase: 3.9,
+    alpha: 0.95,
+    palette: {
+      body: 0xf4f7fa,
+      belly: 0xffffff,
+      fin: 0xf2dcb6,
+      highlight: 0xffffff,
+      eye: 0x242b36,
+      spot: 0xc94c44,
+    },
+    hexBody: "#f4f7fa",
+    hexFin: "#f2dcb6",
+    hexBelly: "#ffffff",
+    hexSpot: "#c94c44",
+  },
+  {
+    id: "solstice-sovereign",
+    name: "Solstice Sovereign",
+    subtitle: "Mythic pearl-gold koi with solstice-coral mantle — earned at 500 hours",
+    requiredAwardIds: ["five-hundred-hour-myth"],
+    requiredMinutes: 30000,
+    markings: "shimmer",
+    lane: -0.04,
+    size: 0.92,
+    frac: 0.48,
+    speed: 0.56,
+    phase: 5.2,
+    alpha: 0.96,
+    palette: {
+      body: 0xf8efe0,
+      belly: 0xfffaf0,
+      fin: 0xebcb8b,
+      highlight: 0xffffff,
+      eye: 0x3b2428,
+      spot: 0xd66558,
+    },
+    hexBody: "#f8efe0",
+    hexFin: "#ebcb8b",
+    hexBelly: "#fffaf0",
+    hexSpot: "#d66558",
+  },
 ] as const;
 
 export const POND_THEMES: readonly PondThemeDefinition[] = [
@@ -799,6 +1152,36 @@ export const POND_THEMES: readonly PondThemeDefinition[] = [
     colorB: [0.36, 0.38, 0.52, 0.5],
     swatchTop: "#d9aa85",
     swatchBottom: "#5c6185",
+  },
+  {
+    id: "polar-aurora",
+    name: "Polar Aurora",
+    subtitle: "Luminous aurora teal over polar indigo — unlocked at 200h focus",
+    requiredAwardId: "two-hundred-hour-sanctuary",
+    colorA: [0.43, 0.77, 0.72, 0.36],
+    colorB: [0.2, 0.23, 0.39, 0.54],
+    swatchTop: "#6ec4b8",
+    swatchBottom: "#333a63",
+  },
+  {
+    id: "midnight-observatory",
+    name: "Midnight Observatory",
+    subtitle: "Starlit abyssal waters — unlocked on 30-day streak",
+    requiredAwardId: "thirty-day-solstice",
+    colorA: [0.48, 0.59, 0.76, 0.35],
+    colorB: [0.12, 0.16, 0.26, 0.56],
+    swatchTop: "#7a96c2",
+    swatchBottom: "#1e2942",
+  },
+  {
+    id: "solstice-gold",
+    name: "Solstice Gold",
+    subtitle: "Gilded amber over twilight rose-slate — unlocked at 500h focus",
+    requiredAwardId: "five-hundred-hour-myth",
+    colorA: [0.89, 0.71, 0.48, 0.36],
+    colorB: [0.35, 0.24, 0.32, 0.54],
+    swatchTop: "#e3b57a",
+    swatchBottom: "#593c52",
   },
 ] as const;
 
@@ -868,6 +1251,20 @@ export function formatHoursLabel(minutes: number): string {
   return `${h}h ${m}m`;
 }
 
+function localDayOrdinal(ts: number): number {
+  const d = new Date(ts);
+  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+}
+
+function localWeekKey(ts: number): string {
+  const d = new Date(ts);
+  const day = d.getDay();
+  // Anchor week to Monday (Mon = 0 .. Sun = 6)
+  const diffToMonday = (day + 6) % 7;
+  const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - diffToMonday);
+  return `${mon.getFullYear()}-${String(mon.getMonth() + 1).padStart(2, "0")}-${String(mon.getDate()).padStart(2, "0")}`;
+}
+
 export function computeAwardMetrics(
   notes: readonly NoteItem[],
   stats: readonly PomoStat[],
@@ -881,10 +1278,71 @@ export function computeAwardMetrics(
   const today = todaysFocus([...focusOnly]);
   const safeGoal = Math.max(1, dailyGoalMinutes);
 
+  const daySeconds = new Map<number, number>();
+  const weekSeconds = new Map<string, number>();
+  const noteSeconds = new Map<number, number>();
+  let deepSessionsCount = 0;
+
+  for (const s of focusOnly) {
+    const dayOrd = localDayOrdinal(s.ts);
+    daySeconds.set(dayOrd, (daySeconds.get(dayOrd) ?? 0) + s.duration);
+
+    const wk = localWeekKey(s.ts);
+    weekSeconds.set(wk, (weekSeconds.get(wk) ?? 0) + s.duration);
+
+    if (s.noteId != null) {
+      noteSeconds.set(s.noteId, (noteSeconds.get(s.noteId) ?? 0) + s.duration);
+    }
+
+    if (Math.round(s.duration / 60) >= 60) {
+      deepSessionsCount += 1;
+    }
+  }
+
+  // All-time longest consecutive-day streak (DST-safe via UTC day ordinals)
+  const sortedDays = Array.from(daySeconds.keys()).sort((a, b) => a - b);
+  let longestRun = 0;
+  let currentRun = 0;
+  let prevDay: number | null = null;
+  for (const ord of sortedDays) {
+    if (prevDay !== null && ord === prevDay + 1) {
+      currentRun += 1;
+    } else {
+      currentRun = 1;
+    }
+    if (currentRun > longestRun) longestRun = currentRun;
+    prevDay = ord;
+  }
+  const bestStreakDays = Math.max(streakDays, longestRun);
+
+  let maxDailyMinutes = 0;
+  let dailyGoalDaysCount = 0;
+  for (const secs of daySeconds.values()) {
+    const mins = Math.round(secs / 60);
+    if (mins > maxDailyMinutes) maxDailyMinutes = mins;
+    if (mins >= safeGoal) dailyGoalDaysCount += 1;
+  }
+
+  let maxWeeklyMinutes = 0;
+  for (const secs of weekSeconds.values()) {
+    const mins = Math.round(secs / 60);
+    if (mins > maxWeeklyMinutes) maxWeeklyMinutes = mins;
+  }
+
+  let maxFocusMinutesOnSingleNote = 0;
+  for (const secs of noteSeconds.values()) {
+    const mins = Math.round(secs / 60);
+    if (mins > maxFocusMinutesOnSingleNote) maxFocusMinutesOnSingleNote = mins;
+  }
+
   const uniqueTagSet = new Set<string>();
   let completedNotes = 0;
+  let completedHighPriorityNotes = 0;
   for (const n of notes) {
-    if (n.completed) completedNotes += 1;
+    if (n.completed) {
+      completedNotes += 1;
+      if (n.priority === "high") completedHighPriorityNotes += 1;
+    }
     if (n.tags) {
       for (const t of n.tags) {
         const clean = t.trim().toLowerCase();
@@ -898,11 +1356,18 @@ export function computeAwardMetrics(
     focusMinutes,
     linkedFocusSessions,
     streakDays,
+    bestStreakDays,
     todayFocusMinutes: today.minutes,
     dailyGoalMinutes: safeGoal,
     dailyGoalReached: today.minutes >= safeGoal,
+    dailyGoalDaysCount,
+    maxDailyMinutes,
+    maxWeeklyMinutes,
+    deepSessionsCount,
+    maxFocusMinutesOnSingleNote,
     totalNotes: notes.length,
     completedNotes,
+    completedHighPriorityNotes,
     uniqueTags: uniqueTagSet.size,
   };
 }

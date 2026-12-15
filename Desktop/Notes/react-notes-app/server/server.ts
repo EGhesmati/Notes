@@ -415,7 +415,7 @@ app.get("/api/pomodoros", authMiddleware, async (req, res) => {
     q += " AND ts >= $2";
     params.push(since);
   }
-  q += " ORDER BY ts DESC LIMIT 1000";
+  q += " ORDER BY ts DESC LIMIT 10000";
   try {
     const { rows } = await pool.query(q, params);
     res.json(rows.map((r: any) => ({ ts: Number(r.ts), duration: r.duration, phase: r.phase, noteId: r.note_id })));
@@ -479,7 +479,7 @@ app.post("/api/awards/unlock", authMiddleware, async (req, res) => {
       : [];
   const awardIds = Array.from(
     new Set(raw.filter((id: unknown): id is string => typeof id === "string" && VALID_ID_RE.test(id))),
-  ).slice(0, 32);
+  ).slice(0, 64);
 
   if (awardIds.length === 0) {
     return res.status(400).json({ error: "valid awardIds required" });

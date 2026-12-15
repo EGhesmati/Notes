@@ -379,16 +379,23 @@ function drawSideKoi(
     .closePath()
     .fill({ color: palette.body, alpha: 0.96 });
 
-  // 4b. Kohaku saddle spots (for Gilded Kohaku / Aurora Spirit markings)
-  if (palette.spot !== undefined && (markings === "kohaku" || markings === "shimmer")) {
-    g.ellipse(len * 0.12, -bodyH * 0.34, len * 0.11, bodyH * 0.42).fill({
-      color: palette.spot,
-      alpha: markings === "kohaku" ? 0.85 : 0.45,
-    });
-    g.ellipse(-len * 0.09, -bodyH * 0.24 + tailSway * 0.15, len * 0.085, bodyH * 0.34).fill({
-      color: palette.spot,
-      alpha: markings === "kohaku" ? 0.8 : 0.38,
-    });
+  // 4b. Kohaku / Tancho / Spirit markings
+  if (palette.spot !== undefined) {
+    if (markings === "tancho") {
+      g.ellipse(len * 0.19, -bodyH * 0.42, len * 0.08, bodyH * 0.36).fill({
+        color: palette.spot,
+        alpha: 0.92,
+      });
+    } else if (markings === "kohaku" || markings === "shimmer") {
+      g.ellipse(len * 0.12, -bodyH * 0.34, len * 0.11, bodyH * 0.42).fill({
+        color: palette.spot,
+        alpha: markings === "kohaku" ? 0.85 : 0.45,
+      });
+      g.ellipse(-len * 0.09, -bodyH * 0.24 + tailSway * 0.15, len * 0.085, bodyH * 0.34).fill({
+        color: palette.spot,
+        alpha: markings === "kohaku" ? 0.8 : 0.38,
+      });
+    }
   }
 
   // 5. Soft warm cream belly glow (gives gentle 3D fullness)
@@ -557,7 +564,8 @@ function updateFish(s: WaterSim, dt: number): void {
     const baseSpeed = spec.speed * f.layout.speedJitter * s.w * 0.068;
 
     const len = spec.size * f.layout.sizeJitter * stage.scaleMod * crowdScale * s.w * 0.135;
-    const tailMod = stage.tailMod * (spec.markings === "butterfly" ? 1.28 : 1.0);
+    const tailMod =
+      stage.tailMod * (spec.markings === "butterfly" || spec.markings === "tancho" ? 1.28 : 1.0);
     f.gfx.visible = true;
     f.gfx.alpha = spec.alpha * fade;
 

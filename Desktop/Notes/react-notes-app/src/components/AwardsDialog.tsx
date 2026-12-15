@@ -26,7 +26,7 @@ import {
 import { cn } from "@/lib/utils";
 
 export type AwardsTab = "badges" | "avatars" | "pond";
-type CategoryFilter = "all" | AwardCategory;
+type CategoryFilter = "all" | AwardCategory | "solstice";
 type AvatarFilter = "all" | "minutes" | "milestones";
 
 function formatUnlockDate(iso: string): string {
@@ -70,7 +70,9 @@ export function AwardsDialog({
     const list =
       category === "all"
         ? [...AWARD_CATALOG]
-        : AWARD_CATALOG.filter((a) => a.category === category);
+        : category === "solstice"
+          ? AWARD_CATALOG.filter((a) => a.tier === "solstice")
+          : AWARD_CATALOG.filter((a) => a.category === category);
     // Show unlocked awards first within each view, keeping catalog order within groups
     return list.sort((a, b) => {
       const aUnlocked = awards.unlockedMap[a.id] ? 1 : 0;
@@ -250,9 +252,11 @@ export function AwardsDialog({
                     { id: "focus", label: "Focus" },
                     { id: "rhythm", label: "Rhythm" },
                     { id: "notes", label: "Notes" },
+                    { id: "solstice", label: "Solstice" },
                   ] as const
                 ).map((c) => {
                   const selected = category === c.id;
+                  const isSolsticeChip = c.id === "solstice";
                   return (
                     <button
                       key={c.id}
@@ -261,7 +265,9 @@ export function AwardsDialog({
                       className={cn(
                         "rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
                         selected
-                          ? "bg-primary/15 text-[#235670] dark:bg-primary/20 dark:text-primary"
+                          ? isSolsticeChip
+                            ? TIER_STYLES.solstice.pill
+                            : "bg-primary/15 text-[#235670] dark:bg-primary/20 dark:text-primary"
                           : "bg-secondary text-muted-foreground hover:text-foreground",
                       )}
                     >
@@ -334,16 +340,15 @@ export function AwardsDialog({
                           >
                             {award.title}
                           </h3>
-                          {unlocked && (
-                            <span
-                              className={cn(
-                                "rounded-full px-1.5 py-0.5 text-[10px] font-medium",
-                                tier.pill,
-                              )}
-                            >
-                              {tier.label}
-                            </span>
-                          )}
+                          <span
+                            className={cn(
+                              "rounded-full px-1.5 py-0.5 text-[10px] font-medium",
+                              tier.pill,
+                              !unlocked && "opacity-75",
+                            )}
+                          >
+                            {tier.label}
+                          </span>
                         </div>
                         <p className="mt-0.5 text-xs text-muted-foreground">{award.description}</p>
 
@@ -398,12 +403,14 @@ export function AwardsDialog({
                           </span>
                         </>
                       ) : (
-                        <div className="w-full sm:w-32">
-                          <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                            <span className="tabular-nums font-medium text-foreground/80">
-                              {progress.current}/{progress.target} {progress.unit}
+                        <div className="w-full sm:w-40">
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                            <span className="truncate tabular-nums font-medium text-foreground/80">
+                              {progress.unit === "min" && progress.target >= 1000
+                                ? `${formatMinutesCompact(progress.current)} / ${formatMinutesCompact(progress.target)}`
+                                : `${progress.current.toLocaleString()}/${progress.target.toLocaleString()} ${progress.unit}`}
                             </span>
-                            <span className="tabular-nums">{pct}%</span>
+                            <span className="shrink-0 tabular-nums">{pct}%</span>
                           </div>
                           <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-foreground/12">
                             <div

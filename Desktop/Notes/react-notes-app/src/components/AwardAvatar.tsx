@@ -1,16 +1,24 @@
 import {
   Anchor,
   Award,
+  Calendar,
   CheckCircle2,
   Compass,
   Crown,
   Droplets,
   Feather,
   Flame,
+  Gem,
   Layers,
+  Mountain,
+  Orbit,
+  Shield,
   Sparkles,
   Sun,
+  Target,
+  Trophy,
   Waves,
+  Zap,
 } from "lucide-react";
 import { TIER_STYLES, type AwardDefinition, type KoiUnlockDefinition } from "@/lib/awards";
 import { cn } from "@/lib/utils";
@@ -46,6 +54,22 @@ export function AwardIcon({
       return <Layers className={className} />;
     case "sun":
       return <Sun className={className} />;
+    case "mountain":
+      return <Mountain className={className} />;
+    case "trophy":
+      return <Trophy className={className} />;
+    case "shield":
+      return <Shield className={className} />;
+    case "zap":
+      return <Zap className={className} />;
+    case "calendar":
+      return <Calendar className={className} />;
+    case "target":
+      return <Target className={className} />;
+    case "gem":
+      return <Gem className={className} />;
+    case "orbit":
+      return <Orbit className={className} />;
     case "award":
     default:
       return <Award className={className} />;
@@ -230,6 +254,72 @@ export function AwardAvatar({
           <path d="M8.5 21.5L17.5 17L26.5 13L21.5 20.5L26 24.5L16.5 21.2L8.5 21.5Z" fill="#eceff4" fillOpacity="0.9" />
           <path d="M17.5 17L13.5 10.5L19.5 15.2L17.5 17Z" fill="#8fbcbb" />
         </>
+      ) : avatarId === "obsidian-monolith" ? (
+        <>
+          <circle cx="18" cy="18" r="17" fill="#1d2633" stroke="#88c0d0" strokeOpacity="0.4" strokeWidth="1.5" />
+          <path d="M13 27.2L14.5 10.2L18 7.8L21.5 10.2L23 27.2H13Z" fill="#324154" stroke="#88c0d0" strokeOpacity="0.5" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M18 7.8L21.5 10.2L23 27.2H18V7.8Z" fill="#465a73" fillOpacity="0.7" />
+          <path d="M18 11.5V23.5" stroke="#ebcb8b" strokeWidth="1.4" strokeLinecap="round" />
+          <circle cx="18" cy="11.5" r="1.4" fill="#fff2cc" />
+        </>
+      ) : avatarId === "glacial-peak" ? (
+        <>
+          <circle cx="18" cy="18" r="17" fill="#213142" stroke="#88c0d0" strokeOpacity="0.42" strokeWidth="1.5" />
+          <circle cx="24.5" cy="11.5" r="2.2" fill="#ebcb8b" fillOpacity="0.88" />
+          <path d="M6.5 25.5L14.2 12.2L20.5 22.4L23.8 16.8L29.5 25.5H6.5Z" fill="#4c6b88" />
+          <path d="M14.2 12.2L17.3 17.5L14.8 16.6L12.6 18.2L10.8 17.4L14.2 12.2Z" fill="#eceff4" />
+          <path d="M23.8 16.8L26.2 20.6L23.9 19.9L22.1 20.9L23.8 16.8Z" fill="#d8dee9" />
+          <path d="M9.5 27.8H26.5" stroke="#88c0d0" strokeOpacity="0.55" strokeWidth="1.3" strokeLinecap="round" />
+        </>
+      ) : avatarId === "frost-phoenix" ? (
+        <>
+          <circle cx="18" cy="18" r="17" fill="#2a2232" stroke="#e39b7e" strokeOpacity="0.44" strokeWidth="1.5" />
+          <path d="M18 22.8C13.5 21.8 9.2 18.5 8.2 13.4C11.4 14.4 14.2 16 16.8 18.6L18 11.2L19.2 18.6C21.8 16 24.6 14.4 27.8 13.4C26.8 18.5 22.5 21.8 18 22.8Z" fill="#d98a6c" />
+          <path d="M18 20.6C15.2 19.6 12.6 17.6 11.4 14.6C13.8 15.6 16 17.1 18 19.2C20 17.1 22.2 15.6 24.6 14.6C23.4 17.6 20.8 19.6 18 20.6Z" fill="#ebcb8b" fillOpacity="0.88" />
+          <path d="M18 22.8L16 27.2L18 25.8L20 27.2L18 22.8Z" fill="#88c0d0" />
+          <circle cx="18" cy="10.2" r="1.25" fill="#eceff4" />
+        </>
+      ) : avatarId === "fjord-lighthouse" ? (
+        <>
+          <circle cx="18" cy="18" r="17" fill="#223244" stroke="#ebcb8b" strokeOpacity="0.4" strokeWidth="1.5" />
+          <path d="M18 13.2L6.5 10.2V16.2L18 13.2Z" fill="#ebcb8b" fillOpacity="0.24" />
+          <path d="M18 13.2L29.5 10.2V16.2L18 13.2Z" fill="#ebcb8b" fillOpacity="0.24" />
+          <path d="M15.6 15.2H20.4L21.6 25.5H14.4L15.6 15.2Z" fill="#eceff4" />
+          <path d="M15.1 19.2H20.9L21.2 21.6H14.8L15.1 19.2Z" fill="#c95a46" />
+          <rect x="16" y="11.5" width="4" height="3.7" rx="0.8" fill="#ebcb8b" />
+          <path d="M15 11.5L18 8.8L21 11.5H15Z" fill="#c95a46" />
+          <path d="M8.5 26.2C12 24.8 15 27.2 18 25.8C21 24.4 24 26.8 27.5 25.5" stroke="#88c0d0" strokeOpacity="0.6" strokeWidth="1.35" strokeLinecap="round" />
+        </>
+      ) : avatarId === "aurora-crown" ? (
+        <>
+          <circle cx="18" cy="18" r="17" fill="#241e2e" stroke="#e07b72" strokeOpacity="0.48" strokeWidth="1.5" />
+          <path d="M7.5 13.5C12.5 8.5 23.5 8.5 28.5 13.5" stroke="#8fbcbb" strokeOpacity="0.68" strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M10.2 15.2C14.2 11.6 21.8 11.6 25.8 15.2" stroke="#b48ead" strokeOpacity="0.58" strokeWidth="1.35" strokeLinecap="round" />
+          <path d="M9.5 25L11.4 16.5L15.4 20.2L18 13.6L20.6 20.2L24.6 16.5L26.5 25H9.5Z" fill="#ebcb8b" fillOpacity="0.32" stroke="#ebcb8b" strokeWidth="1.45" strokeLinejoin="round" />
+          <circle cx="18" cy="21.4" r="1.55" fill="#e07b72" />
+          <circle cx="18" cy="12.2" r="1.2" fill="#eceff4" />
+        </>
+      ) : avatarId === "starlight-astrolabe" ? (
+        <>
+          <circle cx="18" cy="18" r="17" fill="#20253a" stroke="#b48ead" strokeOpacity="0.44" strokeWidth="1.5" />
+          <circle cx="18" cy="18" r="10.5" stroke="#ebcb8b" strokeOpacity="0.72" strokeWidth="1.3" />
+          <ellipse cx="18" cy="18" rx="10.5" ry="4.5" transform="rotate(-30 18 18)" stroke="#88c0d0" strokeOpacity="0.72" strokeWidth="1.2" />
+          <ellipse cx="18" cy="18" rx="10.5" ry="4.5" transform="rotate(30 18 18)" stroke="#b48ead" strokeOpacity="0.65" strokeWidth="1.2" />
+          <path d="M18 14L19.4 16.6L22 18L19.4 19.4L18 22L16.6 19.4L14 18L16.6 16.6L18 14Z" fill="#eceff4" />
+          <circle cx="18" cy="7.5" r="1.1" fill="#ebcb8b" />
+          <circle cx="18" cy="28.5" r="1.1" fill="#ebcb8b" />
+        </>
+      ) : avatarId === "solar-eclipse" ? (
+        <>
+          <circle cx="18" cy="18" r="17" fill="#1d1c29" stroke="#e07b72" strokeOpacity="0.5" strokeWidth="1.5" />
+          <circle cx="18" cy="18" r="9.4" fill="#e07b72" fillOpacity="0.22" />
+          <circle cx="18" cy="18" r="7.4" stroke="#ebcb8b" strokeWidth="1.7" />
+          <circle cx="18" cy="18" r="6.2" fill="#1d1c29" />
+          <path d="M18 7.6V9.4M18 26.6V28.4M7.6 18H9.4M26.6 18H28.4" stroke="#e07b72" strokeWidth="1.35" strokeLinecap="round" />
+          <circle cx="10.8" cy="10.8" r="0.9" fill="#eceff4" />
+          <circle cx="25.6" cy="11.2" r="1.05" fill="#88c0d0" />
+          <circle cx="24.8" cy="25.4" r="0.85" fill="#ebcb8b" />
+        </>
       ) : (
         /* Default: fjord-drop */
         <>
@@ -254,8 +344,9 @@ export function KoiPreviewSvg({
   const fin = locked ? "#a4b0be" : koi.hexFin;
   const belly = locked ? "#cbd5e1" : koi.hexBelly;
   const spot = locked ? "#6b7785" : koi.hexSpot;
-  const isButterfly = koi.markings === "butterfly";
+  const isButterfly = koi.markings === "butterfly" || koi.markings === "tancho";
   const isShimmer = koi.markings === "shimmer";
+  const isTancho = koi.markings === "tancho";
   return (
     <svg
       width="56"
@@ -292,13 +383,15 @@ export function KoiPreviewSvg({
       <path d="M32 10.5C28 6.8 21.5 7.5 18.5 13C23 11.6 28 11.2 32 10.5Z" fill={fin} fillOpacity="0.66" />
       {/* Rounded koi body */}
       <path d="M49 16C49 10.6 40.5 8.5 31.5 9.6C24.5 10.5 19.5 13.4 16.5 16C19.5 18.6 24.5 21.5 31.5 22.4C40.5 23.5 49 21.4 49 16Z" fill={body} />
-      {/* Kohaku / Spirit saddle spots */}
-      {spot && (
+      {/* Kohaku / Tancho / Spirit markings */}
+      {spot && isTancho ? (
+        <ellipse cx="40.2" cy="12.3" rx="3.2" ry="2.2" fill={spot} fillOpacity="0.92" />
+      ) : spot ? (
         <>
           <ellipse cx="36" cy="13.2" rx="4.2" ry="2.4" fill={spot} fillOpacity={koi.markings === "kohaku" ? 0.85 : 0.45} />
           <ellipse cx="26" cy="14" rx="3.4" ry="2" fill={spot} fillOpacity={koi.markings === "kohaku" ? 0.78 : 0.4} />
         </>
-      )}
+      ) : null}
       {/* Cream belly glow */}
       <path d="M45 18.2C40.5 21.6 31.5 21.9 24.5 19.2C30.5 20.1 38.5 19.7 45 18.2Z" fill={belly} fillOpacity="0.78" />
       {/* Eye */}
