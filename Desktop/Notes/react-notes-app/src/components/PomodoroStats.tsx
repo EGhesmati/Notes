@@ -20,6 +20,12 @@ import { useAuth } from "@/lib/auth-context";
 import {
   usePomodoroStats,
   todaysFocus,
+  calculateStreak,
+  getWeeklyTrend,
+  getFocusDayStart,
+  getFocusWeekStart,
+  getFocusMonthStart,
+  getFocusYearStart,
   getDailyGoal,
   setDailyGoal,
   getWeeklyGoal,
@@ -41,65 +47,6 @@ function extractNoteTitle(text: string): string {
       .map((line) => line.trim())
       .find((line) => line.length > 0) ?? "";
   return firstLine.replace(/^#{1,6}\s+/, "").replace(/^[-*+]\s+/, "").replace(/[*_`]/g, "").trim() || "Untitled note";
-}
-
-/** Calculate current focus streak (consecutive days with >= 1 session). */
-function calculateStreak(stats: PomoStat[]): number {
-  const focusStats = stats.filter((s) => s.phase === "focus");
-  if (focusStats.length === 0) return 0;
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const activeDays = new Set<string>();
-
-  for (const s of focusStats) {
-    const date = new Date(s.ts);
-    date.setHours(0, 0, 0, 0);
-    activeDays.add(date.toISOString().slice(0, 10));
-  }
-
-  let streak = 0;
-  const checkDate = new Date(today);
-  const todayStr = checkDate.toISOString().slice(0, 10);
-  if (!activeDays.has(todayStr)) {
-    checkDate.setDate(checkDate.getDate() - 1);
-  }
-
-  for (let i = 0; i < 365; i++) {
-    const dateStr = checkDate.toISOString().slice(0, 10);
-    if (activeDays.has(dateStr)) {
-      streak++;
-      checkDate.setDate(checkDate.getDate() - 1);
-    } else {
-      break;
-    }
-  }
-
-  return streak;
-}
-
-/** Get last 7 days focus data for trend visualization. */
-function getWeeklyTrend(stats: PomoStat[]): Array<{ day: string; minutes: number; sessions: number }> {
-  const focusStats = stats.filter((s) => s.phase === "focus");
-  const dayMs = 24 * 60 * 60 * 1000;
-  const result: Array<{ day: string; minutes: number; sessions: number }> = [];
-
-  for (let i = 6; i >= 0; i--) {
-    const startOfDay = new Date();
-    startOfDay.setDate(startOfDay.getDate() - i);
-    startOfDay.setHours(0, 0, 0, 0);
-    const startDate = startOfDay.getTime();
-    const endDate = startDate + dayMs;
-
-    const dayStats = focusStats.filter((s) => s.ts >= startDate && s.ts < endDate);
-    const dayName = startOfDay.toLocaleDateString("en-US", { weekday: "short" });
-    const minutes = Math.round(dayStats.reduce((acc, s) => acc + s.duration, 0) / 60);
-    const sessions = dayStats.length;
-
-    result.push({ day: dayName, minutes, sessions });
-  }
-
-  return result;
 }
 
 interface NoteBreakdown {
@@ -326,14 +273,10 @@ export default function PomodoroStats({
     const totalMinutes = Math.round(focusOnly.reduce((acc, s) => acc + s.duration, 0) / 60);
 
     const now = new Date();
-    const dayStart = new Date(now);
-    dayStart.setHours(0, 0, 0, 0);
-
-    const weekStart = new Date(dayStart);
-    weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
-
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const yearStart = new Date(now.getFullYear(), 0, 1);
+    const dayStart = getFocusDayStart(now);
+    const weekStart = getFocusWeekStart(now);
+    const monthStart = getFocusMonthStart(now);
+    const yearStart = getFocusYearStart(now);
 
     const minuteSum = (inRange: (s: PomoStat) => boolean) =>
       Math.round(focusOnly.filter(inRange).reduce((acc, s) => acc + s.duration, 0) / 60);

@@ -1,6 +1,11 @@
 import type { NoteItem } from "@/types";
 import type { PomoStat } from "@/hooks/use-pomodoro-stats";
-import { calculateStreak, todaysFocus } from "@/hooks/use-pomodoro-stats";
+import {
+  calculateStreak,
+  getFocusDayOrdinal,
+  getFocusWeekStart,
+  todaysFocus,
+} from "@/hooks/use-pomodoro-stats";
 
 export type AwardCategory = "focus" | "rhythm" | "notes";
 export type AwardTier = "frost" | "glacial" | "aurora" | "solstice";
@@ -1252,16 +1257,11 @@ export function formatHoursLabel(minutes: number): string {
 }
 
 function localDayOrdinal(ts: number): number {
-  const d = new Date(ts);
-  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+  return getFocusDayOrdinal(ts);
 }
 
 function localWeekKey(ts: number): string {
-  const d = new Date(ts);
-  const day = d.getDay();
-  // Anchor week to Monday (Mon = 0 .. Sun = 6)
-  const diffToMonday = (day + 6) % 7;
-  const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - diffToMonday);
+  const mon = getFocusWeekStart(ts);
   return `${mon.getFullYear()}-${String(mon.getMonth() + 1).padStart(2, "0")}-${String(mon.getDate()).padStart(2, "0")}`;
 }
 

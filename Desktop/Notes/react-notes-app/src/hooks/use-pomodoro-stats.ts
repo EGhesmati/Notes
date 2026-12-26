@@ -67,11 +67,60 @@ export function setDailyGoal(userId: number, minutes: number): void {
   }
 }
 
+// ---- Focus day boundary (local time) ----
+// A focus usage day runs from 04:00 to 03:59:59 the next morning so late-night
+// sessions after midnight still count toward the same day for night owls.
+
+export const FOCUS_DAY_START_HOUR = 4;
+
+/** Start of the focus day (04:00 local time) that contains `input`. */
+export function getFocusDayStart(input: Date | number = new Date()): Date {
+  const d = new Date(input);
+  if (d.getHours() < FOCUS_DAY_START_HOUR) {
+    d.setDate(d.getDate() - 1);
+  }
+  d.setHours(FOCUS_DAY_START_HOUR, 0, 0, 0);
+  return d;
+}
+
+/** Local YYYY-MM-DD key for the focus day containing `input` (day ends at 04:00). */
+export function getFocusDayKey(input: Date | number = new Date()): string {
+  const d = getFocusDayStart(input);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** DST-safe consecutive-day ordinal for the focus day containing `input`. */
+export function getFocusDayOrdinal(input: Date | number): number {
+  const d = getFocusDayStart(input);
+  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+}
+
+/** Start of the Monday-anchored focus week (Monday 04:00 local time) containing `input`. */
+export function getFocusWeekStart(input: Date | number = new Date()): Date {
+  const start = getFocusDayStart(input);
+  const diffToMonday = (start.getDay() + 6) % 7;
+  start.setDate(start.getDate() - diffToMonday);
+  start.setHours(FOCUS_DAY_START_HOUR, 0, 0, 0);
+  return start;
+}
+
+/** Start of the focus month (1st of month at 04:00 local time) containing `input`. */
+export function getFocusMonthStart(input: Date | number = new Date()): Date {
+  const start = getFocusDayStart(input);
+  return new Date(start.getFullYear(), start.getMonth(), 1, FOCUS_DAY_START_HOUR, 0, 0, 0);
+}
+
+/** Start of the focus year (Jan 1 at 04:00 local time) containing `input`. */
+export function getFocusYearStart(input: Date | number = new Date()): Date {
+  const start = getFocusDayStart(input);
+  return new Date(start.getFullYear(), 0, 1, FOCUS_DAY_START_HOUR, 0, 0, 0);
+}
+
 // ---- Sisyphus ascent (per user, stored locally) ----
 // Every completed focus session rolls the boulder one step up the mountain.
 // Abandoning a session rolls it back to the last checkpoint (every N steps,
 // N is user-configurable with a default of 4).
-// The climb resets at the start of each calendar day.
+// The climb resets at the start of each focus day (04:00 local time).
 
 export const DEFAULT_ASCENT_MAX = 16;
 export const ASCENT_MAX = DEFAULT_ASCENT_MAX;
@@ -109,8 +158,7 @@ interface AscentState {
 }
 
 function todayStr(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return getFocusDayKey();
 }
 
 export function getAscent(userId: number): number {
@@ -243,11 +291,9 @@ export function setYearlyGoal(userId: number, minutes: number): void {
   }
 }
 
-/** Today's focus activity using calendar-day boundaries (local time). */
+/** Today's focus activity using focus-day boundaries (04:00 to 04:00 local time). */
 export function todaysFocus(stats: PomoStat[]): { minutes: number; sessions: number } {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const startMs = start.getTime();
+  const startMs = getFocusDayStart().getTime();
   let minutes = 0;
   let sessions = 0;
   for (const s of stats) {
@@ -435,31 +481,25 @@ export function formatDuration(seconds: number): string {
   return `${m}m`;
 }
 
-/** Calculate current focus streak (consecutive days with ≥1 focus session). */
+/** Calculate current focus streak (consecutive focus days with ≥1 focus session; day ends at 04:00). */
 export function calculateStreak(stats: PomoStat[]): number {
   const focusStats = stats.filter((s) => s.phase === "focus");
   if (focusStats.length === 0) return 0;
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
   const activeDays = new Set<string>();
-
   for (const s of focusStats) {
-    const date = new Date(s.ts);
-    date.setHours(0, 0, 0, 0);
-    activeDays.add(date.toISOString().slice(0, 10));
+    activeDays.add(getFocusDayKey(s.ts));
   }
 
   let streak = 0;
-  const checkDate = new Date(today);
+  const checkDate = getFocusDayStart();
 
-  const todayStr = checkDate.toISOString().slice(0, 10);
-  if (!activeDays.has(todayStr)) {
+  if (!activeDays.has(getFocusDayKey(checkDate))) {
     checkDate.setDate(checkDate.getDate() - 1);
   }
 
   for (let i = 0; i < 365; i++) {
-    const dateStr = checkDate.toISOString().slice(0, 10);
+    const dateStr = getFocusDayKey(checkDate);
     if (activeDays.has(dateStr)) {
       streak++;
       checkDate.setDate(checkDate.getDate() - 1);
@@ -471,7 +511,7 @@ export function calculateStreak(stats: PomoStat[]): number {
   return streak;
 }
 
-/** Get last 7 days focus data for trend visualization. */
+/** Get last 7 focus days data for trend visualization (each day runs 04:00–04:00 local time). */
 export interface DailyTrend {
   day: string;
   minutes: number;
@@ -480,15 +520,20 @@ export interface DailyTrend {
 
 export function getWeeklyTrend(stats: PomoStat[]): DailyTrend[] {
   const focusStats = stats.filter((s) => s.phase === "focus");
-  const dayMs = 24 * 60 * 60 * 1000;
+  const todayStart = getFocusDayStart();
   const result: DailyTrend[] = [];
 
   for (let i = 6; i >= 0; i--) {
-    const startOfDay = new Date();
+    const startOfDay = new Date(todayStart);
     startOfDay.setDate(startOfDay.getDate() - i);
-    startOfDay.setHours(0, 0, 0, 0);
+    startOfDay.setHours(FOCUS_DAY_START_HOUR, 0, 0, 0);
+
+    const endOfDay = new Date(startOfDay);
+    endOfDay.setDate(endOfDay.getDate() + 1);
+    endOfDay.setHours(FOCUS_DAY_START_HOUR, 0, 0, 0);
+
     const startDate = startOfDay.getTime();
-    const endDate = startDate + dayMs;
+    const endDate = endOfDay.getTime();
 
     const dayStats = focusStats.filter((s) => s.ts >= startDate && s.ts < endDate);
     const dayName = startOfDay.toLocaleDateString("en-US", { weekday: "short" });
