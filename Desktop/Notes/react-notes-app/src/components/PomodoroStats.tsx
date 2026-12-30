@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AppPopover, AppPopoverClose, AppPopoverTitle } from "@/components/ui/popover";
 import {
+  Activity,
+  ArrowRight,
   BarChart3,
   CalendarDays,
   CheckCircle2,
@@ -181,10 +183,12 @@ export default function PomodoroStats({
   open: controlledOpen,
   onOpenChange,
   notes = [],
+  onOpenInsights,
 }: {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   notes?: readonly NoteItem[];
+  onOpenInsights?: () => void;
 }) {
   const { user } = useAuth();
   const userId = user?.id ?? 0;
@@ -647,6 +651,25 @@ export default function PomodoroStats({
           </div>
         )}
       </div>
+
+      {onOpenInsights && (
+        <div className="border-t border-border/70 bg-muted/30 px-3 py-2">
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onOpenInsights();
+            }}
+            className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#235670] transition-colors hover:bg-primary/10 dark:text-primary"
+          >
+            <span className="flex items-center gap-1.5">
+              <Activity className="h-3.5 w-3.5" />
+              <span>Productivity coach &amp; leaderboard</span>
+            </span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
     </AppPopover>
   );
 }

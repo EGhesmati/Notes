@@ -1,6 +1,10 @@
 name: Deploy server to Render
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'Desktop/Notes/react-notes-app/server/**'
   workflow_dispatch:
     inputs:
       skipSeed:

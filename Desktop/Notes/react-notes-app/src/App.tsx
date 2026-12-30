@@ -26,6 +26,7 @@ import {
   SlidersHorizontal,
   WifiOff,
   Award,
+  Activity,
 } from "lucide-react";
 import { AppIcon } from "@/components/AppIcon";
 import { BirthdayHeader } from "@/components/BirthdayHeader";
@@ -44,6 +45,7 @@ import { UpcomingReminders } from "@/components/UpcomingReminders";
 import { TimeChips } from "@/components/TimeChips";
 import { AwardAvatar, EquippedBadgePill } from "@/components/AwardAvatar";
 import { AwardsDialog, type AwardsTab } from "@/components/AwardsDialog";
+import { ProductivityDialog, type InsightsTab } from "@/components/ProductivityDialog";
 import { AwardToast } from "@/components/AwardToast";
 import { useAuth } from "@/lib/auth-context";
 import { LoginPage } from "@/pages/LoginPage";
@@ -138,16 +140,26 @@ function AppShell({
   const [showAccount, setShowAccount] = useState(false);
   const [showAwards, setShowAwards] = useState(false);
   const [awardsTab, setAwardsTab] = useState<AwardsTab>("badges");
+  const [showInsights, setShowInsights] = useState(false);
+  const [insightsTab, setInsightsTab] = useState<InsightsTab>("coach");
 
   const openAwards = useCallback(
     (tab: AwardsTab = "badges") => {
       setActivePanel(null);
+      setShowInsights(false);
       setAwardsTab(tab);
       setShowAwards(true);
       awards.markAllSeen();
     },
     [awards],
   );
+
+  const openInsights = useCallback((tab: InsightsTab = "coach") => {
+    setActivePanel(null);
+    setShowAwards(false);
+    setInsightsTab(tab);
+    setShowInsights(true);
+  }, []);
 
   const [view, setView] = useState<NotesViewMode>(() => {
     try {
@@ -361,7 +373,22 @@ function AppShell({
               open={activePanel === "stats"}
               onOpenChange={(v) => setActivePanel(v ? "stats" : null)}
               notes={notes}
+              onOpenInsights={() => openInsights("coach")}
             />
+            <Button
+              variant="ghost"
+              onClick={() => openInsights("coach")}
+              aria-label="Productivity insights and leaderboard"
+              title="Productivity insights & leaderboard"
+              className={`hidden sm:inline-flex h-8 min-w-0 gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                showInsights
+                  ? "bg-primary/15 text-[#235670] dark:text-primary"
+                  : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+              }`}
+            >
+              <Activity className="h-4 w-4 shrink-0" />
+              <span className="hidden md:inline">Insights</span>
+            </Button>
             <Button
               variant="ghost"
               onClick={() => openAwards("badges")}
@@ -463,6 +490,14 @@ function AppShell({
                         )}
                       </div>
                     </div>
+
+                    <BaseMenu.Item
+                      onClick={() => openInsights("coach")}
+                      className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground outline-none data-highlighted:bg-secondary"
+                    >
+                      <Activity className="h-3.5 w-3.5 text-primary" />
+                      Productivity insights
+                    </BaseMenu.Item>
 
                     <BaseMenu.Item
                       onClick={() => openAwards("badges")}
@@ -855,6 +890,20 @@ function AppShell({
         awards={awards}
         activeTab={awardsTab}
         onActiveTabChange={setAwardsTab}
+      />
+
+      <ProductivityDialog
+        open={showInsights}
+        onOpenChange={setShowInsights}
+        userId={userId}
+        userName={user?.name || "Workspace"}
+        equippedAvatar={awards.profile.equippedAvatar}
+        isOffline={isOffline}
+        pomoStats={pomoStats}
+        notes={notes}
+        activeTab={insightsTab}
+        onActiveTabChange={setInsightsTab}
+        onStartFocus={() => setActivePanel("timer")}
       />
 
       <AwardToast
