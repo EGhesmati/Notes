@@ -62,6 +62,8 @@ void main() {
   gl_FragColor = vec4(c.rgb * c.a, c.a);
 }`;
 
+export type CompanionKoiStyle = "erfan-frost-gold" | "atiye-pearl-butterfly";
+
 interface KoiPalette {
   body: number;
   belly: number;
@@ -70,6 +72,55 @@ interface KoiPalette {
   eye: number;
   spot?: number;
 }
+
+const COMPANION_KOI_SPECS: Record<
+  CompanionKoiStyle,
+  {
+    palette: KoiPalette;
+    markings: KoiMarkingStyle;
+    auraColor: number;
+    rippleColor: number;
+    size: number;
+    speed: number;
+    tailBoost: number;
+    butterflyWing: boolean;
+  }
+> = {
+  "atiye-pearl-butterfly": {
+    palette: {
+      body: 0xf7ebe7,
+      belly: 0xfff8f5,
+      fin: 0xe7a7bc,
+      highlight: 0xfff2f7,
+      spot: 0xd98aa7,
+      eye: 0x2b2232,
+    },
+    markings: "butterfly",
+    auraColor: 0xf2b5c8,
+    rippleColor: 0xf2b5c8,
+    size: 1.16,
+    speed: 0.72,
+    tailBoost: 1.46,
+    butterflyWing: true,
+  },
+  "erfan-frost-gold": {
+    palette: {
+      body: 0x4c809e,
+      belly: 0xfaf0dc,
+      fin: 0xe8bd74,
+      highlight: 0xfff2cf,
+      spot: 0xe6b87a,
+      eye: 0x1a2430,
+    },
+    markings: "shimmer",
+    auraColor: 0xe8be78,
+    rippleColor: 0xe8be78,
+    size: 1.16,
+    speed: 0.76,
+    tailBoost: 1.32,
+    butterflyWing: false,
+  },
+};
 
 interface FishSpec {
   id: string;
@@ -149,6 +200,34 @@ interface Snap {
   pondTheme: string;
   focusMinutes: number;
   focusSessions: number;
+  companionActive: boolean;
+  companionKoiStyle: CompanionKoiStyle | null;
+  companionRippleSeq: number;
+  companionRippleTone: CompanionKoiStyle | null;
+}
+
+interface CompanionFishSim {
+  gfx: Graphics;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: number;
+  pitch: number;
+  swimPhase: number;
+  turnTargetDir: number;
+  spawnAlpha: number;
+  initialized: boolean;
+}
+
+interface PondRippleRing {
+  x: number;
+  y: number;
+  age: number;
+  delay: number;
+  duration: number;
+  maxRadius: number;
+  color: number;
 }
 
 interface BubbleSim {
@@ -172,6 +251,10 @@ interface WaterSim {
   uniforms: UniformGroup;
   fishLayer: Container;
   fishes: FishSim[];
+  companion: CompanionFishSim;
+  rippleRingsGfx: Graphics;
+  rippleRings: PondRippleRing[];
+  lastCompanionRippleSeq: number;
   w: number;
   h: number;
   R: number;
@@ -437,6 +520,89 @@ function drawSideKoi(
   g.circle(eyeX + eyeR * 0.28, eyeY - eyeR * 0.28, eyeR * 0.38).fill({ color: 0xffffff, alpha: 0.9 });
 }
 
+/**
+ * Draws the bespoke LDR companion koi (Atiye's pearl-butterfly koi or Erfan's frost-gold koi)
+ * with an unmistakable luminous aura, extra silk veil filigree, and soft trailing shimmer motes.
+ */
+function drawCompanionKoi(
+  g: Graphics,
+  len: number,
+  swimPhase: number,
+  style: CompanionKoiStyle,
+  reduced: boolean,
+  time: number,
+): void {
+  const spec = COMPANION_KOI_SPECS[style];
+  drawSideKoi(g, len, swimPhase, spec.palette, reduced, spec.tailBoost, spec.markings, true);
+
+  const bodyH = len * 0.21;
+  const sway = reduced ? 0 : Math.sin(swimPhase);
+  const tailLag = reduced ? 0 : Math.sin(swimPhase - 1.15);
+  const tailX = -len * 0.28;
+  const tailSway = sway * len * 0.055;
+  const tipSway = tailLag * len * 0.11 * spec.tailBoost;
+
+  // Soft signature outer glow
+  const pulse = reduced ? 1 : 0.88 + 0.12 * Math.sin(time * 2.1);
+  g.ellipse(0, 0, len * 0.56, bodyH * 1.75).fill({
+    color: spec.auraColor,
+    alpha: 0.11 * pulse,
+  });
+
+  if (spec.butterflyWing) {
+    // Gossamer upper & lower butterfly-wing inner veil accent + pearl-blush crown dot
+    const wingLen = len * 0.44;
+    g.moveTo(tailX + len * 0.03, tailSway * 0.5 - bodyH * 0.18)
+      .bezierCurveTo(
+        tailX - wingLen * 0.35,
+        tailSway * 0.6 - bodyH * 1.95,
+        tailX - wingLen * 0.92,
+        tipSway - bodyH * 1.55,
+        tailX - wingLen,
+        tipSway - bodyH * 0.68,
+      )
+      .quadraticCurveTo(tailX - wingLen * 0.5, tipSway * 0.6 - bodyH * 0.2, tailX + len * 0.03, tailSway * 0.5 - bodyH * 0.18)
+      .closePath()
+      .fill({ color: 0xf7d2e0, alpha: 0.42 });
+
+    g.moveTo(tailX + len * 0.03, tailSway * 0.5 + bodyH * 0.18)
+      .bezierCurveTo(
+        tailX - wingLen * 0.35,
+        tailSway * 0.6 + bodyH * 1.85,
+        tailX - wingLen * 0.92,
+        tipSway + bodyH * 1.48,
+        tailX - wingLen,
+        tipSway + bodyH * 0.62,
+      )
+      .quadraticCurveTo(tailX - wingLen * 0.5, tipSway * 0.6 + bodyH * 0.2, tailX + len * 0.03, tailSway * 0.5 + bodyH * 0.18)
+      .closePath()
+      .fill({ color: 0xdec2dc, alpha: 0.36 });
+
+    // Tiny pearlescent crown drop near the brow
+    g.circle(len * 0.17, -bodyH * 0.46, Math.max(1.2, len * 0.048)).fill({
+      color: 0xffffff,
+      alpha: 0.85,
+    });
+  } else {
+    // Gilded gold ribbon edge along Erfan's frost-gold tail & dorsal crest
+    g.moveTo(len * 0.12, -bodyH * 0.72)
+      .quadraticCurveTo(-len * 0.05, -bodyH * 1.24, -len * 0.22, -bodyH * 0.54 + tailSway * 0.45)
+      .stroke({ color: 0xf6d89c, width: Math.max(1, len * 0.042), alpha: 0.65, cap: "round" });
+  }
+
+  // Two tiny gentle trailing shimmer motes behind the silk tail
+  if (!reduced) {
+    for (let i = 0; i < 2; i++) {
+      const mPhase = time * 1.6 + i * 2.1;
+      const mx = tailX - len * (0.42 + i * 0.17) - Math.sin(mPhase) * len * 0.03;
+      const my = tipSway * (0.65 + i * 0.25) + Math.cos(mPhase * 1.3) * bodyH * 0.45;
+      const mr = Math.max(0.85, len * (0.028 - i * 0.006));
+      const ma = 0.28 + 0.32 * (0.5 + 0.5 * Math.sin(mPhase * 1.7));
+      g.circle(mx, my, mr).fill({ color: spec.auraColor, alpha: ma });
+    }
+  }
+}
+
 function ensureFishPool(s: WaterSim, targetCount: number, instant = false): void {
   const clamped = Math.max(0, Math.min(MAX_VESSEL_FISH, targetCount));
   const column = Math.max(12, s.cur * s.h);
@@ -637,6 +803,177 @@ function updateFish(s: WaterSim, dt: number): void {
   }
 }
 
+function updateCompanionKoi(s: WaterSim, dt: number): void {
+  const c = s.companion;
+  const style = s.snap.companionKoiStyle;
+  const active = s.snap.companionActive && style !== null;
+  const column = s.cur * s.h;
+  const waterFade = smoothstep(0.03, 0.12, s.cur);
+
+  if (s.reduced) {
+    c.spawnAlpha = active ? 1 : 0;
+  } else if (active) {
+    c.spawnAlpha = Math.min(1, c.spawnAlpha + dt / 1.1);
+  } else {
+    c.spawnAlpha = Math.max(0, c.spawnAlpha - dt / 0.85);
+  }
+
+  const fade = waterFade * c.spawnAlpha;
+  if (!style || fade <= 0.003 || column < 10) {
+    c.gfx.visible = false;
+    if (!active && c.spawnAlpha <= 0.003) {
+      c.initialized = false;
+    }
+    return;
+  }
+
+  const spec = COMPANION_KOI_SPECS[style];
+  const motion = s.reduced ? 0.1 : 1;
+  const len = spec.size * s.w * 0.142;
+  const surfMean = s.h - column;
+
+  if (!c.initialized) {
+    c.initialized = true;
+    c.x = s.cx - s.R * 0.28;
+    c.y = surfMean + column * 0.52;
+    c.turnTargetDir = 1;
+    c.facing = 1;
+    c.vx = spec.speed * s.w * 0.045;
+    c.vy = 0;
+    c.pitch = 0;
+    c.swimPhase = 1.2;
+  }
+
+  c.gfx.visible = true;
+  c.gfx.alpha = 0.96 * fade;
+
+  // Gently keep company near the user's lead koi when present, otherwise glide peacefully
+  const lead = s.fishes.find((f) => f.gfx.visible);
+  const dyFromCenter = c.y - s.cy;
+  const chordHalf = Math.sqrt(Math.max(16, s.R * s.R - dyFromCenter * dyFromCenter));
+  const margin = len * 0.62 + 8;
+  const minX = Math.max(margin, s.cx - Math.max(12, chordHalf - margin));
+  const maxX = Math.min(s.w - margin, s.cx + Math.max(12, chordHalf - margin));
+
+  const baseSpeed = spec.speed * s.w * 0.064;
+  let targetY =
+    surfMean +
+    column * 0.5 +
+    Math.sin(s.time * 0.52 * motion + 1.1) * Math.min(7, column * 0.14) * motion;
+
+  let desiredVx: number;
+
+  if (lead) {
+    // Drift warmly in tandem with a serene offset so the two koi feel together without clumping
+    const preferredX = Math.max(minX, Math.min(maxX, lead.x - lead.facing * len * 0.95));
+    const dx = preferredX - c.x;
+    if (Math.abs(dx) > len * 0.45) {
+      c.turnTargetDir = dx >= 0 ? 1 : -1;
+      desiredVx = Math.max(-baseSpeed * 1.12, Math.min(baseSpeed * 1.12, dx * 0.65)) * motion;
+    } else {
+      c.turnTargetDir = lead.turnTargetDir;
+      desiredVx = lead.vx * 0.92;
+    }
+    const verticalOffset = Math.sin(s.time * 0.45) * Math.min(9, column * 0.12) + len * 0.28;
+    targetY = lead.y + verticalOffset;
+  } else {
+    if (c.x > maxX - len * 0.35) c.turnTargetDir = -1;
+    else if (c.x < minX + len * 0.35) c.turnTargetDir = 1;
+    desiredVx = c.turnTargetDir * baseSpeed * 0.82 * motion;
+  }
+
+  const desiredVy = (targetY - c.y) * 0.95 * motion;
+  c.vx += (desiredVx - c.vx) * (1 - Math.exp(-dt * 1.9));
+  c.vy += (desiredVy - c.vy) * (1 - Math.exp(-dt * 1.6));
+
+  c.x += c.vx * dt;
+  c.y += c.vy * dt;
+
+  const surfAt = surfaceYAt(s, c.x);
+  const minY = surfAt + len * 0.3;
+  const maxY = s.h - len * 0.28;
+  if (minY >= maxY) {
+    c.y = (minY + maxY) * 0.5;
+  } else {
+    if (c.y < minY) c.y = minY;
+    if (c.y > maxY) c.y = maxY;
+  }
+  if (c.x < minX) c.x = minX;
+  if (c.x > maxX) c.x = maxX;
+
+  c.facing += (c.turnTargetDir - c.facing) * (1 - Math.exp(-dt * 4.2));
+  const clampedFacing =
+    Math.abs(c.facing) < 0.22 ? (c.facing >= 0 ? 0.22 : -0.22) : c.facing;
+
+  const speedMag = Math.hypot(c.vx, c.vy);
+  const rawPitch = Math.atan2(c.vy, Math.max(6, Math.abs(c.vx)));
+  const targetPitch = Math.max(-0.15, Math.min(0.15, rawPitch));
+  c.pitch += (targetPitch - c.pitch) * (1 - Math.exp(-dt * 3.8));
+
+  const strokeRate = (2.3 + (speedMag / Math.max(1, baseSpeed)) * 1.8) * motion;
+  c.swimPhase += dt * strokeRate;
+
+  const enterScale = 0.8 + 0.2 * c.spawnAlpha;
+  drawCompanionKoi(c.gfx, len, c.swimPhase, style, s.reduced, s.time);
+  c.gfx.x = c.x;
+  c.gfx.y = c.y;
+  c.gfx.scale.set(clampedFacing * enterScale, enterScale);
+  c.gfx.rotation = c.pitch * Math.sign(clampedFacing);
+}
+
+function spawnCompanionRippleRings(s: WaterSim): void {
+  const tone = s.snap.companionRippleTone ?? s.snap.companionKoiStyle ?? "erfan-frost-gold";
+  const color = COMPANION_KOI_SPECS[tone].rippleColor;
+  const column = Math.max(24, s.cur * s.h);
+  const originX = s.companion.gfx.visible ? s.companion.x : s.cx;
+  const originY = s.companion.gfx.visible ? s.companion.y : s.h - column * 0.52;
+  const count = s.reduced ? 1 : 3;
+  for (let i = 0; i < count; i++) {
+    s.rippleRings.push({
+      x: originX,
+      y: originY,
+      age: 0,
+      delay: i * 0.24,
+      duration: s.reduced ? 1.4 : 1.75 + i * 0.2,
+      maxRadius: s.R * (0.58 + i * 0.16),
+      color,
+    });
+  }
+  fireRipple(s);
+}
+
+function updateCompanionRipples(s: WaterSim, dt: number): void {
+  const g = s.rippleRingsGfx;
+  g.clear();
+  if (s.rippleRings.length === 0) {
+    g.visible = false;
+    return;
+  }
+  g.visible = true;
+  const next: PondRippleRing[] = [];
+  for (const r of s.rippleRings) {
+    r.age += dt;
+    const t = (r.age - r.delay) / r.duration;
+    if (t < 0) {
+      next.push(r);
+      continue;
+    }
+    if (t >= 1) continue;
+    const eased = 1 - Math.pow(1 - t, 2.4);
+    const radius = s.reduced ? r.maxRadius * 0.55 : 6 + eased * r.maxRadius;
+    const alpha = Math.sin(Math.min(1, t) * Math.PI) * (1 - t * 0.45) * 0.68;
+    const width = Math.max(0.8, 2.2 * (1 - t * 0.65));
+    // Soft elliptical water ring for calm aquatic depth
+    g.ellipse(r.x, r.y, radius, radius * 0.72).stroke({
+      color: r.color,
+      width,
+      alpha,
+    });
+    next.push(r);
+  }
+  s.rippleRings = next;
+}
+
 function fireRipple(s: WaterSim): void {
   s.rippleE = 1;
   s.rippleT = 0;
@@ -668,10 +1005,15 @@ function tick(s: WaterSim, dt: number): void {
 
   const completedIncreased = snap.completedPoints > s.lastCompleted;
   const fishIncreased = snap.fishCount > s.lastFishCount && s.cur > 0.02;
+  const companionRippled = snap.companionRippleSeq > s.lastCompanionRippleSeq;
   s.lastCompleted = snap.completedPoints;
   s.lastFishCount = snap.fishCount;
+  s.lastCompanionRippleSeq = snap.companionRippleSeq;
   if (completedIncreased || fishIncreased) {
     fireRipple(s);
+  }
+  if (companionRippled) {
+    spawnCompanionRippleRings(s);
   }
 
   if (s.reduced) {
@@ -709,6 +1051,8 @@ function tick(s: WaterSim, dt: number): void {
   s.water.visible = s.cur > 0.002;
   updateWater(s);
   updateFish(s, dt);
+  updateCompanionKoi(s, dt);
+  updateCompanionRipples(s, dt);
   updateBubbles(s, dt);
   drawPebbles(s);
 
@@ -774,8 +1118,25 @@ async function createWaterSim(host: HTMLDivElement, snap: Snap): Promise<WaterSi
   const circleMask = new Graphics();
   const pebbles = new Graphics();
   const bubblesGfx = new Graphics();
+  const rippleRingsGfx = new Graphics();
+  const companionGfx = new Graphics();
   const root = new Container();
   const fishLayer = new Container();
+  fishLayer.addChild(companionGfx);
+
+  const companion: CompanionFishSim = {
+    gfx: companionGfx,
+    x: cx - R * 0.25,
+    y: cy + R * 0.1,
+    vx: 0,
+    vy: 0,
+    facing: 1,
+    pitch: 0,
+    swimPhase: 1.2,
+    turnTargetDir: 1,
+    spawnAlpha: snap.companionActive && reduced ? 1 : 0,
+    initialized: false,
+  };
 
   const bubbles: BubbleSim[] = [
     { xFrac: -0.35, yFrac: 0.9, radius: 1.8, speed: 0.16, phase: 0.4 },
@@ -797,6 +1158,10 @@ async function createWaterSim(host: HTMLDivElement, snap: Snap): Promise<WaterSi
     uniforms,
     fishLayer,
     fishes: [],
+    companion,
+    rippleRingsGfx,
+    rippleRings: [],
+    lastCompanionRippleSeq: snap.companionRippleSeq,
     w,
     h,
     R,
@@ -819,6 +1184,7 @@ async function createWaterSim(host: HTMLDivElement, snap: Snap): Promise<WaterSi
   root.addChild(circleMask);
   root.addChild(pebbles);
   root.addChild(fishLayer);
+  root.addChild(rippleRingsGfx);
   root.addChild(bubblesGfx);
   root.addChild(s.water);
   root.mask = circleMask;
@@ -881,6 +1247,10 @@ export function PixiWater({
   pondTheme = "nord-frost",
   focusMinutes = 0,
   focusSessions = 0,
+  companionActive = false,
+  companionKoiStyle = null,
+  companionRippleSeq = 0,
+  companionRippleTone = null,
 }: {
   waterLevel: number;
   running: boolean;
@@ -891,6 +1261,10 @@ export function PixiWater({
   pondTheme?: string;
   focusMinutes?: number;
   focusSessions?: number;
+  companionActive?: boolean;
+  companionKoiStyle?: CompanionKoiStyle | null;
+  companionRippleSeq?: number;
+  companionRippleTone?: CompanionKoiStyle | null;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const simRef = useRef<WaterSim | null>(null);
@@ -904,6 +1278,10 @@ export function PixiWater({
     pondTheme,
     focusMinutes,
     focusSessions,
+    companionActive,
+    companionKoiStyle,
+    companionRippleSeq,
+    companionRippleTone,
   });
 
   useEffect(() => {
@@ -917,6 +1295,10 @@ export function PixiWater({
       pondTheme,
       focusMinutes,
       focusSessions,
+      companionActive,
+      companionKoiStyle,
+      companionRippleSeq,
+      companionRippleTone,
     };
     const store = simRef.current;
     if (store) Object.assign(store.snap, snapRef.current);

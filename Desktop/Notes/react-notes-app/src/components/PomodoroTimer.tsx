@@ -27,6 +27,8 @@ import { useAuth } from "@/lib/auth-context";
 import { recordCompletion, usePomodoroStats, getDailyGoal, todaysFocus, getAscent, incrementAscent, resetAscent, setAscent as setAscentPoints } from "@/hooks/use-pomodoro-stats";
 import { NoteSelect } from "./NoteSelect";
 import { ClimbTimer } from "./ClimbTimer";
+import { CompanionPondBar } from "./CompanionPondBar";
+import { useCompanion } from "@/hooks/use-companion";
 import { computeTimerVisualPoints, fishCountForProgress } from "@/lib/timer-fish";
 import { ambientSound } from "@/lib/ambient-sound";
 import type { NoteItem } from "@/types";
@@ -527,6 +529,13 @@ export function PomodoroTimer({
   const [pomodoroProgress, setPomodoroProgress] = useState(0);
   const [running, setRunning] = useState(false);
   const [pomoCount, setPomoCount] = useState(0);
+
+  const companion = useCompanion({
+    running,
+    phase,
+    secondsLeft,
+    popoverOpen: open,
+  });
 
   const phaseRef = useRef(phase);
   const pomoCountRef = useRef(pomoCount);
@@ -1396,6 +1405,11 @@ export function PomodoroTimer({
               pondTheme={pondTheme}
               focusMinutes={focusMinutes}
               focusSessions={focusSessions}
+              companionActive={Boolean(companion.paired && companion.partner?.isFocusing)}
+              companionKoiStyle={companion.partner?.koiStyle ?? null}
+              companionRippleSeq={companion.rippleSeq}
+              companionRippleTone={companion.rippleTone}
+              companionRippleActive={companion.rippleBurstActive}
             />
             {pondStageLabel && onOpenPond && (
               <button
@@ -1409,6 +1423,7 @@ export function PomodoroTimer({
                 <ChevronRight className="h-3 w-3 opacity-70" />
               </button>
             )}
+            <CompanionPondBar companion={companion} selfRunning={running} />
           </div>
 
           {/* 2. Primary Start / Pause Control */}

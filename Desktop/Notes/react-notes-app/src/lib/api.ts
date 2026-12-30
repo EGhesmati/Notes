@@ -175,6 +175,94 @@ export async function updateAwardProfileApi(
   return res.json();
 }
 
+// ---- Companion Pond (Focus Together & Ripples) ----
+
+export type CompanionRole = "erfan" | "atiye";
+export type CompanionKoiStyle = "erfan-frost-gold" | "atiye-pearl-butterfly";
+
+export interface CompanionRipple {
+  id: number;
+  fromName: string;
+  message: string | null;
+  createdAt: string;
+  seen: boolean;
+}
+
+export interface CompanionPartnerStatus {
+  id: number;
+  role: CompanionRole;
+  displayName: string;
+  koiStyle: CompanionKoiStyle;
+  isFocusing: boolean;
+  phase: "focus" | "short-break" | "long-break" | null;
+  endsAt: number | null;
+  lastSeenAt: string | null;
+}
+
+export interface CompanionStatusResponse {
+  paired: boolean;
+  selfRole?: CompanionRole;
+  selfDisplayName?: string;
+  welcomeSeen?: boolean;
+  partner?: CompanionPartnerStatus;
+  ripples?: CompanionRipple[];
+  unseenRippleCount?: number;
+}
+
+export async function fetchCompanionStatus(): Promise<CompanionStatusResponse> {
+  const res = await fetch(`${API_URL}/api/companion/status`, { headers: getHeaders() });
+  if (!res.ok) throw new Error("Failed to fetch companion status");
+  return res.json();
+}
+
+export async function sendCompanionHeartbeat(
+  payload: {
+    isFocusing: boolean;
+    phase: "focus" | "short-break" | "long-break";
+    secondsLeft: number;
+  },
+  options?: { keepalive?: boolean },
+): Promise<void> {
+  await fetch(`${API_URL}/api/companion/heartbeat`, {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify(payload),
+    keepalive: options?.keepalive,
+  });
+}
+
+export async function sendCompanionRipple(
+  message?: string | null,
+): Promise<{ ripple: CompanionRipple }> {
+  const res = await fetch(`${API_URL}/api/companion/ripple`, {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify({ message: message?.trim() || null }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || "Could not send ripple");
+  }
+  return res.json();
+}
+
+export async function markCompanionRipplesSeen(upToId?: number): Promise<void> {
+  await fetch(`${API_URL}/api/companion/ripples/seen`, {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify(upToId ? { upToId } : {}),
+  });
+}
+
+export async function markCompanionWelcomeSeen(): Promise<void> {
+  await fetch(`${API_URL}/api/companion/welcome-seen`, {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify({}),
+  });
+}
+
+
 
 
 

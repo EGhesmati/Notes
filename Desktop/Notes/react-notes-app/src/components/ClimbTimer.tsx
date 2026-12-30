@@ -1,5 +1,5 @@
 import type { TimerPhase } from "./PomodoroTimer";
-import { PixiWater } from "./PixiWater";
+import { PixiWater, type CompanionKoiStyle } from "./PixiWater";
 import {
   computeTimerVisualPoints,
   computeVesselWaterLevel,
@@ -35,6 +35,11 @@ export function ClimbTimer({
   pondTheme,
   focusMinutes = 0,
   focusSessions = 0,
+  companionActive = false,
+  companionKoiStyle = null,
+  companionRippleSeq = 0,
+  companionRippleTone = null,
+  companionRippleActive = false,
 }: {
   secondsLeft: number;
   duration: number;
@@ -47,6 +52,11 @@ export function ClimbTimer({
   pondTheme?: string;
   focusMinutes?: number;
   focusSessions?: number;
+  companionActive?: boolean;
+  companionKoiStyle?: CompanionKoiStyle | null;
+  companionRippleSeq?: number;
+  companionRippleTone?: CompanionKoiStyle | null;
+  companionRippleActive?: boolean;
 }) {
   const isFocus = phase === "focus";
   const paused = !running && secondsLeft !== duration;
@@ -57,7 +67,13 @@ export function ClimbTimer({
     completedPoints,
     pomodoroProgress,
   });
-  const waterLevel = computeVesselWaterLevel(visualPoints, totalPoints);
+  const baseWaterLevel = computeVesselWaterLevel(visualPoints, totalPoints);
+  // Keep a calm starter basin whenever a companion koi is swimming (or a ripple just arrived)
+  // so the partner koi is always visible in serene water even before the user starts focusing.
+  const waterLevel =
+    companionActive || companionRippleActive
+      ? Math.max(baseWaterLevel, companionActive ? 0.28 : 0.22)
+      : baseWaterLevel;
   const fishCount = fishCountForProgress(visualPoints);
   const status = isFocus && secondsLeft <= 0 && !running
     ? "Focus complete"
@@ -76,6 +92,10 @@ export function ClimbTimer({
           pondTheme={pondTheme}
           focusMinutes={focusMinutes}
           focusSessions={focusSessions}
+          companionActive={companionActive}
+          companionKoiStyle={companionKoiStyle}
+          companionRippleSeq={companionRippleSeq}
+          companionRippleTone={companionRippleTone}
         />
         <div className="pointer-events-none absolute inset-1 rounded-full border border-white/25" />
       </div>

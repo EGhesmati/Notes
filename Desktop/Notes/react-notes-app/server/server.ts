@@ -84,6 +84,27 @@ await pool.query(`
   );
 
   ALTER TABLE user_award_profile ADD COLUMN IF NOT EXISTS active_koi TEXT NOT NULL DEFAULT '[]';
+
+  CREATE TABLE IF NOT EXISTS companion_presence (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    is_focusing BOOLEAN NOT NULL DEFAULT FALSE,
+    phase TEXT NOT NULL DEFAULT 'focus',
+    ends_at BIGINT,
+    heartbeat_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    welcome_seen BOOLEAN NOT NULL DEFAULT FALSE
+  );
+
+  CREATE TABLE IF NOT EXISTS companion_ripples (
+    id SERIAL PRIMARY KEY,
+    from_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    to_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    message TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    seen_at TIMESTAMPTZ
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_companion_ripples_to_created
+    ON companion_ripples (to_user_id, created_at DESC);
 `);
 
 const app = express();
@@ -581,6 +602,292 @@ app.put("/api/awards/profile", authMiddleware, async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "failed to update award profile" });
+  }
+});
+
+// ---- Companion Pond (Focus Together & Ripples) ----
+
+type CompanionRole = "erfan" | "atiye";
+type CompanionKoiStyle = "erfan-frost-gold" | "atiye-pearl-butterfly";
+
+interface ResolvedCompanionPair {
+  selfRole: CompanionRole;
+  selfDisplayName: string;
+  partnerId: number;
+  partnerRole: CompanionRole;
+  partnerDisplayName: string;
+  partnerKoiStyle: CompanionKoiStyle;
+}
+
+const COMPANION_ATIYE_DEFAULT_ID = Number(process.env.COMPANION_ATIYE_ID || 56);
+const COMPANION_ERFAN_ENV_ID = process.env.COMPANION_ERFAN_ID
+  ? Number(process.env.COMPANION_ERFAN_ID)
+  : null;
+const COMPANION_HEARTBEAT_TTL_MS = 75_000;
+const COMPANION_VALID_PHASES = new Set(["focus", "short-break", "long-break"]);
+
+async function resolveCompanionPair(userId: number): Promise<ResolvedCompanionPair | null> {
+  // Locate Atiye (canonical user ID 56, with name fallback for local/dev DBs)
+  let atiyeId: number | null = null;
+  if (Number.isFinite(COMPANION_ATIYE_DEFAULT_ID) && COMPANION_ATIYE_DEFAULT_ID > 0) {
+    const { rows } = await pool.query("SELECT id FROM users WHERE id = $1", [COMPANION_ATIYE_DEFAULT_ID]);
+    if (rows.length > 0) atiyeId = Number(rows[0].id);
+  }
+  if (atiyeId === null) {
+    const { rows } = await pool.query(
+      `SELECT id FROM users
+       WHERE LOWER(TRIM(name)) LIKE 'atiye%'
+       ORDER BY CASE WHEN LOWER(TRIM(name)) = 'atiye baghban' THEN 0 WHEN LOWER(TRIM(name)) = 'atiye' THEN 1 ELSE 2 END, id ASC
+       LIMIT 1`,
+    );
+    if (rows.length > 0) atiyeId = Number(rows[0].id);
+  }
+
+  // Locate Erfan Ghesmati (optional env override, otherwise match by username)
+  let erfanId: number | null = null;
+  if (COMPANION_ERFAN_ENV_ID && Number.isFinite(COMPANION_ERFAN_ENV_ID)) {
+    const { rows } = await pool.query("SELECT id FROM users WHERE id = $1", [COMPANION_ERFAN_ENV_ID]);
+    if (rows.length > 0) erfanId = Number(rows[0].id);
+  }
+  if (erfanId === null) {
+    const { rows } = await pool.query(
+      `SELECT id FROM users
+       WHERE LOWER(TRIM(name)) LIKE 'erfan%'
+       ORDER BY CASE
+         WHEN LOWER(TRIM(name)) = 'erfan ghesmati' THEN 0
+         WHEN LOWER(TRIM(name)) = 'erfan' THEN 1
+         ELSE 2
+       END, is_admin DESC, id ASC
+       LIMIT 1`,
+    );
+    if (rows.length > 0) erfanId = Number(rows[0].id);
+  }
+
+  if (atiyeId === null || erfanId === null || atiyeId === erfanId) {
+    return null;
+  }
+
+  if (Number(userId) === atiyeId) {
+    return {
+      selfRole: "atiye",
+      selfDisplayName: "Atiye",
+      partnerId: erfanId,
+      partnerRole: "erfan",
+      partnerDisplayName: "Erfan",
+      partnerKoiStyle: "erfan-frost-gold",
+    };
+  }
+  if (Number(userId) === erfanId) {
+    return {
+      selfRole: "erfan",
+      selfDisplayName: "Erfan",
+      partnerId: atiyeId,
+      partnerRole: "atiye",
+      partnerDisplayName: "Atiye",
+      partnerKoiStyle: "atiye-pearl-butterfly",
+    };
+  }
+  return null;
+}
+
+app.get("/api/companion/status", authMiddleware, async (req, res) => {
+  const userId = Number((req as any).userId);
+  try {
+    const pair = await resolveCompanionPair(userId);
+    if (!pair) {
+      return res.json({ paired: false });
+    }
+
+    const [selfPresenceRes, partnerPresenceRes, ripplesRes] = await Promise.all([
+      pool.query(
+        "SELECT welcome_seen FROM companion_presence WHERE user_id = $1",
+        [userId],
+      ),
+      pool.query(
+        "SELECT is_focusing, phase, ends_at, heartbeat_at FROM companion_presence WHERE user_id = $1",
+        [pair.partnerId],
+      ),
+      pool.query(
+        `SELECT id, message, created_at, seen_at
+         FROM companion_ripples
+         WHERE to_user_id = $1 AND from_user_id = $2
+           AND created_at >= NOW() - INTERVAL '7 days'
+         ORDER BY created_at DESC
+         LIMIT 8`,
+        [userId, pair.partnerId],
+      ),
+    ]);
+
+    const pRow = partnerPresenceRes.rows[0];
+    const now = Date.now();
+    const heartbeatMs = pRow?.heartbeat_at ? new Date(pRow.heartbeat_at).getTime() : 0;
+    const endsAt = pRow?.ends_at !== null && pRow?.ends_at !== undefined ? Number(pRow.ends_at) : null;
+    const freshHeartbeat = heartbeatMs > 0 && now - heartbeatMs <= COMPANION_HEARTBEAT_TTL_MS;
+    const notExpired = endsAt === null || endsAt > now - 15_000;
+    const partnerFocusing = Boolean(pRow?.is_focusing) && freshHeartbeat && notExpired;
+
+    const ripples = ripplesRes.rows.map((r: any) => ({
+      id: Number(r.id),
+      fromName: pair.partnerDisplayName,
+      message: typeof r.message === "string" && r.message.trim().length > 0 ? r.message.trim() : null,
+      createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+      seen: Boolean(r.seen_at),
+    }));
+
+    res.json({
+      paired: true,
+      selfRole: pair.selfRole,
+      selfDisplayName: pair.selfDisplayName,
+      welcomeSeen: Boolean(selfPresenceRes.rows[0]?.welcome_seen),
+      partner: {
+        id: pair.partnerId,
+        role: pair.partnerRole,
+        displayName: pair.partnerDisplayName,
+        koiStyle: pair.partnerKoiStyle,
+        isFocusing: partnerFocusing,
+        phase: partnerFocusing && typeof pRow?.phase === "string" ? pRow.phase : null,
+        endsAt: partnerFocusing ? endsAt : null,
+        lastSeenAt: pRow?.heartbeat_at ? new Date(pRow.heartbeat_at).toISOString() : null,
+      },
+      ripples,
+      unseenRippleCount: ripples.filter((r) => !r.seen).length,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "failed to fetch companion status" });
+  }
+});
+
+app.post("/api/companion/heartbeat", authMiddleware, async (req, res) => {
+  const userId = Number((req as any).userId);
+  try {
+    const pair = await resolveCompanionPair(userId);
+    if (!pair) {
+      return res.json({ paired: false });
+    }
+
+    const isFocusing = Boolean(req.body?.isFocusing);
+    const rawPhase = typeof req.body?.phase === "string" ? req.body.phase : "focus";
+    const phase = COMPANION_VALID_PHASES.has(rawPhase) ? rawPhase : "focus";
+    const rawSecondsLeft = Number(req.body?.secondsLeft);
+    const endsAt =
+      isFocusing && Number.isFinite(rawSecondsLeft) && rawSecondsLeft > 0
+        ? Math.round(Date.now() + Math.min(rawSecondsLeft, 6 * 3600) * 1000)
+        : null;
+
+    await pool.query(
+      `INSERT INTO companion_presence (user_id, is_focusing, phase, ends_at, heartbeat_at)
+       VALUES ($1, $2, $3, $4, NOW())
+       ON CONFLICT (user_id) DO UPDATE SET
+         is_focusing = EXCLUDED.is_focusing,
+         phase = EXCLUDED.phase,
+         ends_at = EXCLUDED.ends_at,
+         heartbeat_at = NOW()`,
+      [userId, isFocusing, phase, endsAt],
+    );
+
+    res.json({ ok: true, isFocusing, phase, endsAt });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "failed to update companion heartbeat" });
+  }
+});
+
+app.post("/api/companion/ripple", authMiddleware, async (req, res) => {
+  const userId = Number((req as any).userId);
+  try {
+    const pair = await resolveCompanionPair(userId);
+    if (!pair) {
+      return res.status(404).json({ error: "companion not paired" });
+    }
+
+    // Light anti-double-tap cooldown (3 seconds)
+    const recent = await pool.query(
+      `SELECT created_at FROM companion_ripples
+       WHERE from_user_id = $1 AND to_user_id = $2
+       ORDER BY created_at DESC LIMIT 1`,
+      [userId, pair.partnerId],
+    );
+    if (recent.rows[0]?.created_at) {
+      const elapsed = Date.now() - new Date(recent.rows[0].created_at).getTime();
+      if (elapsed < 3000) {
+        return res.status(429).json({ error: "Please wait a moment before sending another ripple" });
+      }
+    }
+
+    const rawMessage = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+    const message = rawMessage.length > 0 ? rawMessage.slice(0, 120) : null;
+
+    const { rows } = await pool.query(
+      `INSERT INTO companion_ripples (from_user_id, to_user_id, message)
+       VALUES ($1, $2, $3)
+       RETURNING id, message, created_at`,
+      [userId, pair.partnerId, message],
+    );
+
+    const row = rows[0];
+    res.json({
+      ripple: {
+        id: Number(row.id),
+        fromName: pair.selfDisplayName,
+        message: row.message ?? null,
+        createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
+        seen: false,
+      },
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "failed to send ripple" });
+  }
+});
+
+app.post("/api/companion/ripples/seen", authMiddleware, async (req, res) => {
+  const userId = Number((req as any).userId);
+  try {
+    const pair = await resolveCompanionPair(userId);
+    if (!pair) {
+      return res.json({ ok: true });
+    }
+    const upToId = Number(req.body?.upToId);
+    if (Number.isFinite(upToId) && upToId > 0) {
+      await pool.query(
+        `UPDATE companion_ripples
+         SET seen_at = NOW()
+         WHERE to_user_id = $1 AND from_user_id = $2 AND seen_at IS NULL AND id <= $3`,
+        [userId, pair.partnerId, upToId],
+      );
+    } else {
+      await pool.query(
+        `UPDATE companion_ripples
+         SET seen_at = NOW()
+         WHERE to_user_id = $1 AND from_user_id = $2 AND seen_at IS NULL`,
+        [userId, pair.partnerId],
+      );
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "failed to mark ripples seen" });
+  }
+});
+
+app.post("/api/companion/welcome-seen", authMiddleware, async (req, res) => {
+  const userId = Number((req as any).userId);
+  try {
+    const pair = await resolveCompanionPair(userId);
+    if (!pair) {
+      return res.json({ ok: true });
+    }
+    await pool.query(
+      `INSERT INTO companion_presence (user_id, is_focusing, phase, ends_at, heartbeat_at, welcome_seen)
+       VALUES ($1, FALSE, 'focus', NULL, NOW(), TRUE)
+       ON CONFLICT (user_id) DO UPDATE SET welcome_seen = TRUE`,
+      [userId],
+    );
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "failed to update welcome state" });
   }
 });
 
