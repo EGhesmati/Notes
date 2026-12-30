@@ -378,8 +378,8 @@ function AppShell({
             <Button
               variant="ghost"
               onClick={() => openInsights("coach")}
-              aria-label="Productivity insights and leaderboard"
-              title="Productivity insights & leaderboard"
+              aria-label="Productivity insights"
+              title="Productivity insights"
               className={`hidden sm:inline-flex h-8 min-w-0 gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors ${
                 showInsights
                   ? "bg-primary/15 text-[#235670] dark:text-primary"
@@ -896,9 +896,6 @@ function AppShell({
         open={showInsights}
         onOpenChange={setShowInsights}
         userId={userId}
-        userName={user?.name || "Workspace"}
-        equippedAvatar={awards.profile.equippedAvatar}
-        isOffline={isOffline}
         pomoStats={pomoStats}
         notes={notes}
         activeTab={insightsTab}

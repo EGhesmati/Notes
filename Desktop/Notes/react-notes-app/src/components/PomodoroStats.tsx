@@ -664,7 +664,7 @@ export default function PomodoroStats({
           >
             <span className="flex items-center gap-1.5">
               <Activity className="h-3.5 w-3.5" />
-              <span>Productivity coach &amp; leaderboard</span>
+              <span>Productivity insights &amp; coach</span>
             </span>
             <ArrowRight className="h-3.5 w-3.5" />
           </button>

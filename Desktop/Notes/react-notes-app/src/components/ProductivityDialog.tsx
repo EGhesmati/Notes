@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -10,21 +10,10 @@ import {
   Link2,
   Moon,
   Play,
-  RefreshCw,
-  Trophy,
-  Users,
-  WifiOff,
   X,
 } from "lucide-react";
 import { AppDialog, AppDialogClose, AppDialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { AwardAvatar } from "@/components/AwardAvatar";
-import {
-  fetchLeaderboard,
-  type LeaderboardMember,
-  type LeaderboardPeriodStats,
-  type LeaderboardResponse,
-} from "@/lib/api";
 import {
   analyzeProductivity,
   formatHourLabel,
@@ -36,8 +25,7 @@ import type { PomoStat } from "@/hooks/use-pomodoro-stats";
 import type { NoteItem } from "@/types";
 import { cn } from "@/lib/utils";
 
-export type InsightsTab = "coach" | "rhythm" | "group";
-type GroupPeriod = "month" | "week" | "allTime";
+export type InsightsTab = "coach" | "rhythm";
 
 const SEVERITY_BADGE: Record<Severity, { label: string; className: string }> = {
   high: {
@@ -80,19 +68,10 @@ function saveCompletedActions(userId: number, state: Record<string, boolean>): v
   }
 }
 
-function getPeriodStats(member: LeaderboardMember, period: GroupPeriod): LeaderboardPeriodStats {
-  if (period === "week") return member.week;
-  if (period === "allTime") return member.allTime;
-  return member.month;
-}
-
 export function ProductivityDialog({
   open,
   onOpenChange,
   userId,
-  userName,
-  equippedAvatar,
-  isOffline,
   pomoStats,
   notes,
   activeTab,
@@ -102,9 +81,6 @@ export function ProductivityDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   userId: number;
-  userName: string;
-  equippedAvatar: string;
-  isOffline: boolean;
   pomoStats: readonly PomoStat[];
   notes: readonly NoteItem[];
   activeTab?: InsightsTab;
@@ -115,7 +91,6 @@ export function ProductivityDialog({
   const tab = activeTab ?? internalTab;
   const setTab = onActiveTabChange ?? setInternalTab;
   const [period, setPeriod] = useState<AnalysisPeriod>("all");
-  const [groupPeriod, setGroupPeriod] = useState<GroupPeriod>("month");
 
   const [actionStore, setActionStore] = useState<{
     userId: number;
@@ -126,49 +101,6 @@ export function ProductivityDialog({
     () => (actionStore.userId === userId ? actionStore.map : loadCompletedActions(userId)),
     [actionStore, userId],
   );
-
-  const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(null);
-  const [lbLoading, setLbLoading] = useState(false);
-  const [lbError, setLbError] = useState<string | null>(null);
-
-  const loadLeaderboard = useCallback(async () => {
-    if (isOffline) {
-      setLbError("Offline mode — connect to compare with the group.");
-      return;
-    }
-    setLbLoading(true);
-    setLbError(null);
-    try {
-      const data = await fetchLeaderboard();
-      setLeaderboard(data);
-    } catch {
-      setLbError("Could not reach the group leaderboard. Your personal analysis is still up to date.");
-    } finally {
-      setLbLoading(false);
-    }
-  }, [isOffline]);
-
-  useEffect(() => {
-    if (!open || isOffline) return;
-    let cancelled = false;
-    void fetchLeaderboard()
-      .then((data) => {
-        if (!cancelled) {
-          setLeaderboard(data);
-          setLbError(null);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setLbError(
-            "Could not reach the group leaderboard. Your personal analysis is still up to date.",
-          );
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, isOffline]);
 
   const report = useMemo(
     () => analyzeProductivity(pomoStats, notes, period),
@@ -185,39 +117,6 @@ export function ProductivityDialog({
       });
     },
     [userId],
-  );
-
-  // Compute user's rank in leaderboard for the active personal period
-  const selfRank = useMemo(() => {
-    if (!leaderboard) return null;
-    const key: GroupPeriod = period === "month" ? "month" : "allTime";
-    const sorted = [...leaderboard.members]
-      .filter((m) => getPeriodStats(m, key).seconds > 0 || m.isSelf)
-      .sort((a, b) => getPeriodStats(b, key).seconds - getPeriodStats(a, key).seconds);
-    const idx = sorted.findIndex((m) => m.isSelf);
-    if (idx === -1) return null;
-    return { rank: idx + 1, total: sorted.length };
-  }, [leaderboard, period]);
-
-  const rankedMembers = useMemo(() => {
-    if (!leaderboard) return [];
-    return [...leaderboard.members]
-      .filter((m) => getPeriodStats(m, groupPeriod).seconds > 0 || m.isSelf)
-      .sort((a, b) => {
-        const diff = getPeriodStats(b, groupPeriod).seconds - getPeriodStats(a, groupPeriod).seconds;
-        if (diff !== 0) return diff;
-        return getPeriodStats(b, groupPeriod).activeDays - getPeriodStats(a, groupPeriod).activeDays;
-      });
-  }, [leaderboard, groupPeriod]);
-
-  const topMemberSeconds = useMemo(() => {
-    if (rankedMembers.length === 0) return 1;
-    return Math.max(1, getPeriodStats(rankedMembers[0], groupPeriod).seconds);
-  }, [rankedMembers, groupPeriod]);
-
-  const selfMember = useMemo(
-    () => leaderboard?.members.find((m) => m.isSelf) ?? null,
-    [leaderboard],
   );
 
   const checkedCount = useMemo(
@@ -256,35 +155,33 @@ export function ProductivityDialog({
           </AppDialogTitle>
         </div>
         <div className="flex items-center gap-2">
-          {tab !== "group" && (
-            <div
-              role="group"
-              aria-label="Analysis timeframe"
-              className="hidden sm:inline-flex items-center rounded-lg border border-border bg-background p-0.5"
-            >
-              {(
-                [
-                  { id: "month" as const, label: "This month" },
-                  { id: "all" as const, label: "All time" },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={period === opt.id}
-                  onClick={() => setPeriod(opt.id)}
-                  className={cn(
-                    "h-7 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors",
-                    period === opt.id
-                      ? "bg-secondary text-foreground shadow-2xs"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          )}
+          <div
+            role="group"
+            aria-label="Analysis timeframe"
+            className="hidden sm:inline-flex items-center rounded-lg border border-border bg-background p-0.5"
+          >
+            {(
+              [
+                { id: "month" as const, label: "This month" },
+                { id: "all" as const, label: "All time" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={period === opt.id}
+                onClick={() => setPeriod(opt.id)}
+                className={cn(
+                  "h-7 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors",
+                  period === opt.id
+                    ? "bg-secondary text-foreground shadow-2xs"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
           <AppDialogClose
             aria-label="Close productivity insights"
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -296,39 +193,37 @@ export function ProductivityDialog({
 
       {/* Summary Metrics Strip */}
       <div className="border-b border-border/70 bg-muted/40 px-4 py-3 sm:px-5">
-        {tab !== "group" && (
-          <div className="mb-2.5 flex items-center justify-between sm:hidden">
-            <span className="text-[11px] font-medium text-muted-foreground">Timeframe</span>
-            <div
-              role="group"
-              aria-label="Analysis timeframe"
-              className="inline-flex items-center rounded-lg border border-border bg-background p-0.5"
-            >
-              {(
-                [
-                  { id: "month" as const, label: "This month" },
-                  { id: "all" as const, label: "All time" },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={period === opt.id}
-                  onClick={() => setPeriod(opt.id)}
-                  className={cn(
-                    "h-7 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors",
-                    period === opt.id
-                      ? "bg-secondary text-foreground shadow-2xs"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+        <div className="mb-2.5 flex items-center justify-between sm:hidden">
+          <span className="text-[11px] font-medium text-muted-foreground">Timeframe</span>
+          <div
+            role="group"
+            aria-label="Analysis timeframe"
+            className="inline-flex items-center rounded-lg border border-border bg-background p-0.5"
+          >
+            {(
+              [
+                { id: "month" as const, label: "This month" },
+                { id: "all" as const, label: "All time" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={period === opt.id}
+                onClick={() => setPeriod(opt.id)}
+                className={cn(
+                  "h-7 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors",
+                  period === opt.id
+                    ? "bg-secondary text-foreground shadow-2xs"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
-        )}
-        <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-5">
+        </div>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-4">
           <div>
             <p className="text-[11px] text-muted-foreground">Focus time</p>
             <p className="tabular-nums mt-0.5 text-sm font-semibold text-foreground">
@@ -359,12 +254,6 @@ export function ProductivityDialog({
               </span>
             </p>
           </div>
-          <div className="col-span-2 sm:col-span-1">
-            <p className="text-[11px] text-muted-foreground">Group rank</p>
-            <p className="tabular-nums mt-0.5 text-sm font-semibold text-foreground">
-              {selfRank ? `#${selfRank.rank} of ${selfRank.total}` : isOffline ? "Local" : "—"}
-            </p>
-          </div>
         </div>
       </div>
 
@@ -378,20 +267,14 @@ export function ProductivityDialog({
           [
             {
               id: "coach" as const,
-              label: "Coach",
+              label: "Coach & Fixes",
               icon: AlertTriangle,
               badge: report.bottlenecks.length > 0 ? String(report.bottlenecks.length) : undefined,
             },
             {
               id: "rhythm" as const,
-              label: "Rhythm",
+              label: "Rhythm & Habits",
               icon: Clock,
-            },
-            {
-              id: "group" as const,
-              label: "Leaderboard",
-              icon: Users,
-              badge: leaderboard ? String(leaderboard.members.length) : undefined,
             },
           ] as const
         ).map((item) => {
@@ -405,7 +288,7 @@ export function ProductivityDialog({
               aria-selected={selected}
               onClick={() => setTab(item.id)}
               className={cn(
-                "flex min-h-10 flex-1 sm:flex-none items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 sm:px-3 py-2 text-xs font-medium transition-colors",
+                "flex min-h-10 flex-1 sm:flex-none items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-xs font-medium transition-colors",
                 selected
                   ? "border-primary text-[#235670] dark:text-primary"
                   : "border-transparent text-muted-foreground hover:text-foreground",
@@ -892,244 +775,6 @@ export function ProductivityDialog({
                 </section>
               </>
             )}
-          </div>
-        )}
-
-        {/* TAB 3: GROUP LEADERBOARD */}
-        {tab === "group" && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div
-                role="group"
-                aria-label="Leaderboard timeframe"
-                className="inline-flex items-center rounded-lg border border-border bg-background p-0.5"
-              >
-                {(
-                  [
-                    { id: "month" as const, label: "This month" },
-                    { id: "week" as const, label: "This week" },
-                    { id: "allTime" as const, label: "All time" },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={groupPeriod === opt.id}
-                    onClick={() => setGroupPeriod(opt.id)}
-                    className={cn(
-                      "h-7 rounded-md px-2.5 text-xs font-medium transition-colors",
-                      groupPeriod === opt.id
-                        ? "bg-secondary text-foreground shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void loadLeaderboard()}
-                disabled={lbLoading || isOffline}
-                className="h-8 gap-1.5 text-xs"
-              >
-                <RefreshCw className={cn("h-3.5 w-3.5", lbLoading && "animate-spin")} />
-                Refresh
-              </Button>
-            </div>
-
-            {isOffline || lbError ? (
-              <div className="rounded-xl border border-border bg-card p-5 text-center">
-                <WifiOff className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
-                <p className="text-xs font-semibold text-foreground">
-                  {isOffline ? "Leaderboard unavailable offline" : "Leaderboard could not load"}
-                </p>
-                <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
-                  {lbError || "Sign in with an online connection to compare focus rankings with the group."}
-                </p>
-                {!isOffline && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="mt-3"
-                    onClick={() => void loadLeaderboard()}
-                  >
-                    Try again
-                  </Button>
-                )}
-
-                {/* Still display the user's own local row */}
-                <div className="mt-4 flex items-center justify-between rounded-lg border border-border bg-background/70 px-3.5 py-2.5 text-left">
-                  <div className="flex items-center gap-2.5">
-                    <AwardAvatar avatarId={equippedAvatar} size={28} />
-                    <div>
-                      <p className="text-xs font-semibold text-foreground">{userName} (You)</p>
-                      <p className="tabular-nums text-[11px] text-muted-foreground">
-                        {report.activeDays} active days · {report.totalSessions} pomodoros
-                      </p>
-                    </div>
-                  </div>
-                  <span className="tabular-nums text-xs font-semibold text-foreground">
-                    {formatHoursCompact(report.totalSeconds)}
-                  </span>
-                </div>
-              </div>
-            ) : lbLoading && !leaderboard ? (
-              <div className="space-y-2" aria-busy="true" aria-label="Loading leaderboard">
-                {[0, 1, 2, 3].map((i) => (
-                  <div
-                    key={i}
-                    className="h-14 animate-pulse rounded-xl border border-border/60 bg-muted/50"
-                  />
-                ))}
-              </div>
-            ) : leaderboard ? (
-              <>
-                {/* You vs. Group Benchmark Strip */}
-                {selfMember && (
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                    <div className="rounded-xl border border-border bg-card px-3.5 py-2.5">
-                      <p className="text-[11px] text-muted-foreground">
-                        Monthly pace vs. group avg
-                      </p>
-                      <p className="tabular-nums mt-0.5 text-sm font-semibold text-foreground">
-                        {formatHoursCompact(selfMember.month.seconds)}{" "}
-                        <span className="text-xs font-normal text-muted-foreground">
-                          vs. {formatHoursCompact(leaderboard.benchmarks.monthAvgSeconds)}
-                        </span>
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-border bg-card px-3.5 py-2.5">
-                      <p className="text-[11px] text-muted-foreground">
-                        Avg / active day vs. group
-                      </p>
-                      <p className="tabular-nums mt-0.5 text-sm font-semibold text-foreground">
-                        {formatHoursCompact(selfMember.month.avgPerActiveDaySec)}{" "}
-                        <span className="text-xs font-normal text-muted-foreground">
-                          vs. {formatHoursCompact(leaderboard.benchmarks.monthAvgPerActiveDaySec)}
-                        </span>
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-border bg-card px-3.5 py-2.5">
-                      <p className="text-[11px] text-muted-foreground">
-                        Active days this month vs. group
-                      </p>
-                      <p className="tabular-nums mt-0.5 text-sm font-semibold text-foreground">
-                        {selfMember.month.activeDays}d{" "}
-                        <span className="text-xs font-normal text-muted-foreground">
-                          vs. {leaderboard.benchmarks.monthAvgActiveDays}d avg
-                        </span>
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Ranked Table */}
-                {rankedMembers.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-border bg-background/60 px-6 py-8 text-center">
-                    <Trophy className="mx-auto mb-2 h-6 w-6 text-muted-foreground/70" />
-                    <p className="text-xs font-medium text-foreground">
-                      No focus sessions logged in this period yet
-                    </p>
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto rounded-xl border border-border bg-card">
-                    <table className="w-full min-w-[34rem] border-collapse text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-border/80 bg-muted/40 text-[11px] font-medium text-muted-foreground">
-                          <th className="w-10 px-3 py-2.5 text-center">#</th>
-                          <th className="px-3 py-2.5">Member</th>
-                          <th className="px-3 py-2.5 text-right">Focus time</th>
-                          <th className="px-3 py-2.5 text-right">Sessions</th>
-                          <th className="px-3 py-2.5 text-right">Active days</th>
-                          <th className="px-3 py-2.5 text-right">Avg / day</th>
-                          <th className="px-3 py-2.5 text-right">4h+ days</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border/70">
-                        {rankedMembers.map((member, idx) => {
-                          const stats = getPeriodStats(member, groupPeriod);
-                          const barPct = Math.round((stats.seconds / topMemberSeconds) * 100);
-                          return (
-                            <tr
-                              key={member.userId}
-                              className={cn(
-                                "transition-colors",
-                                member.isSelf
-                                  ? "bg-primary/8 dark:bg-primary/10"
-                                  : "hover:bg-secondary/40",
-                              )}
-                            >
-                              <td className="tabular-nums px-3 py-2.5 text-center font-semibold text-muted-foreground">
-                                {idx === 0 ? (
-                                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#e6b87a]/25 text-[#825915] dark:text-[#ebcb8b]">
-                                    1
-                                  </span>
-                                ) : (
-                                  idx + 1
-                                )}
-                              </td>
-                              <td className="px-3 py-2.5">
-                                <div className="flex items-center gap-2.5">
-                                  <AwardAvatar
-                                    avatarId={member.equippedAvatar}
-                                    size={28}
-                                    className="shrink-0 ring-1 ring-border/70"
-                                  />
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="truncate font-semibold text-foreground">
-                                        {member.name}
-                                      </span>
-                                      {member.isSelf && (
-                                        <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#235670] dark:text-primary">
-                                          You
-                                        </span>
-                                      )}
-                                    </div>
-                                    <div className="mt-1 h-1.5 w-full max-w-36 overflow-hidden rounded-full bg-foreground/12">
-                                      <div
-                                        className={cn(
-                                          "h-full rounded-full transition-all duration-300",
-                                          member.isSelf ? "bg-primary" : "bg-foreground/30",
-                                        )}
-                                        style={{ width: `${Math.max(barPct, stats.seconds > 0 ? 4 : 0)}%` }}
-                                      />
-                                    </div>
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="tabular-nums px-3 py-2.5 text-right font-semibold text-foreground">
-                                {formatHoursCompact(stats.seconds)}
-                              </td>
-                              <td className="tabular-nums px-3 py-2.5 text-right text-muted-foreground">
-                                {stats.sessions}
-                              </td>
-                              <td className="tabular-nums px-3 py-2.5 text-right text-muted-foreground">
-                                {stats.activeDays}
-                              </td>
-                              <td className="tabular-nums px-3 py-2.5 text-right text-muted-foreground">
-                                {formatHoursCompact(stats.avgPerActiveDaySec)}
-                              </td>
-                              <td className="tabular-nums px-3 py-2.5 text-right text-muted-foreground">
-                                {stats.days4hPlus}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                <p className="text-[11px] text-muted-foreground">
-                  Only aggregated focus totals are shared — notes, tags, and individual session times
-                  stay private to each account.
-                </p>
-              </>
-            ) : null}
           </div>
         )}
       </div>

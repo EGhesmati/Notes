@@ -175,53 +175,6 @@ export async function updateAwardProfileApi(
   return res.json();
 }
 
-// ---- Productivity Analytics & Shared Leaderboard ----
-
-export interface LeaderboardPeriodStats {
-  seconds: number;
-  sessions: number;
-  activeDays: number;
-  avgPerActiveDaySec: number;
-  days4hPlus: number;
-}
-
-export interface LeaderboardMember {
-  userId: number;
-  name: string;
-  isSelf: boolean;
-  equippedAvatar: string;
-  streak: number;
-  week: LeaderboardPeriodStats;
-  month: LeaderboardPeriodStats;
-  allTime: LeaderboardPeriodStats;
-}
-
-export interface LeaderboardBenchmarks {
-  monthActiveUsers: number;
-  monthAvgSeconds: number;
-  monthAvgPerActiveDaySec: number;
-  monthAvgActiveDays: number;
-  allActiveUsers: number;
-  allAvgPerActiveDaySec: number;
-}
-
-export interface LeaderboardResponse {
-  generatedAt: string;
-  monthStartMs: number;
-  weekStartMs: number;
-  members: LeaderboardMember[];
-  benchmarks: LeaderboardBenchmarks;
-}
-
-export async function fetchLeaderboard(): Promise<LeaderboardResponse> {
-  const tzOffset = new Date().getTimezoneOffset();
-  const res = await fetch(`${API_URL}/api/analytics/leaderboard?tzOffset=${encodeURIComponent(tzOffset)}`, {
-    headers: getHeaders(),
-  });
-  if (!res.ok) throw new Error("Failed to fetch leaderboard");
-  return res.json();
-}
-
 
 
 
